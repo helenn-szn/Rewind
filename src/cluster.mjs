@@ -37,14 +37,14 @@ export class Cluster {
   static async open() { return new Cluster(await connect()); }
   constructor(client) { this.client = client; this.guarded = process.env.REWIND_GUARD !== "off"; }
 
-  async #machine(role, from, labels = {}, shared) {
+  async #machine(role, from, labels = {}, shared, name = HOSTNAME) {
     const { client } = this, all = { app: TAG, role, ...labels };
     // Its own network, so no copy reaches another; nothing may leave.
     const network = shared ?? await client.network.create({ name: `${TAG}-net`, labels: all });
     let made;
     try {
       made = await client.machine.create({
-        name: HOSTNAME, labels: all, from,
+        name, labels: all, from,
         // args is given too: without it virtax adds the image's own argument to our command.
         ...(from.point ? {} : { command: ["sleep"], args: ["infinity"] }),
         devices: [client.machine.device.net({ name: "main", network, egress: false })],
@@ -87,12 +87,18 @@ export class Cluster {
     return mine;
   }
   /** A copy without our guard, on a network given or its own: only for proving what virtax stops by itself. */
-  async unguarded(point, network) {
-    const from = await this.client.image.point(point), mine = this.#turn.then(() => this.#machine("prove", from, {}, network));
+  async unguarded(point, network, name) {
+    const from = await this.client.image.point(point), mine = this.#turn.then(() => this.#machine("prove", from, {}, network, name));
     this.#turn = mine.catch(() => {});
     return mine;
   }
 
+  /** Holds machines still together while `f` runs, and always lets them go on. Gives what `f` gave; `lastHeld` is for how long, in ms. */
+  async held(machines, f) {
+    const { machine } = this.client, began = performance.now();
+    try { await Promise.all(machines.map((m) => soon(() => machine.pause(m, { wait: true })))); return await f(); }
+    finally { await Promise.all(machines.map((m) => machine.resume(m, { wait: true }).catch((e) => { if (e.failure?.class !== "conflict") throw e; }))); this.lastHeld = performance.now() - began; }
+  }
   /** A save is whole or it is not there: what a failed one leaves in virtax is removed, and the failure is passed on. */
   async save(machine, labels) {
     const all = { app: TAG, role: "moment", ...labels };
