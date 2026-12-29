@@ -51,12 +51,13 @@ On one boxd machine (16 vCPU, 32 GB, itself a virtual machine), virtax 0.1.25, 2
 | | |
 | --- | --- |
 | A private copy, forked and running | 76 to 96 ms |
-| The same, 20 of them, each with its guard | median 140 ms, slowest 156 ms |
+| The same, 20 of them, each with its guard | median 128 ms, slowest 168 ms |
 | Saving a running machine | 43 to 97 ms |
-| The same, while 19 others run | median 74 ms, slowest 128 ms |
-| Memory 20 running copies really took | 475 MiB, about 24 MiB each, though each has 1 GiB |
+| The same, while 19 others run | median 66 ms, slowest 231 ms |
+| Memory 20 running copies really took | 445 MiB, about 22 MiB each, though each has 1 GiB |
 | Longest silence a program inside noticed during a save | 60 to 83 ms, against 61 ms with no save |
 | Going back to an old moment, ready to use | 104 to 149 ms |
+| The same with 20 copies running, up to a first answer from inside | median 296 ms, slowest 320 ms. 10 of 10 held their own data |
 
 
 
