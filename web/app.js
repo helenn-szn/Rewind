@@ -30,6 +30,15 @@ function glass(size, input) {
   if (input) { fit = new FitAddon(); term.loadAddon(fit); fit.fit(); term.focus(); }
   return term;
 }
+/** A recording has the size the attacker's own screen had, often larger than ours. Its letters are made smaller until
+ *  the longest line written on it fits, but never too small to read, and the last line is kept in view. */
+function whole() {
+  const g = $("glass"), css = getComputedStyle(g), wide = g.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight), high = g.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom);
+  const b = term.buffer.active; let columns = 1, rows = 1, line;
+  for (let i = 0; i < term.rows; i++) { const n = b.getLine(b.viewportY + i)?.translateToString(true).length ?? 0; if (n) { rows = i + 1; columns = Math.max(columns, n); } }
+  for (let size = 14; size >= 10; size -= 0.5) { term.options.fontSize = size; const s = g.querySelector(".xterm-screen"); line = s.offsetHeight / term.rows; if ((s.offsetWidth / term.cols) * columns <= wide) break; }
+  g.scrollTop = Math.max(0, line * rows - high);
+}
 
 function take(e) {
   if (e.kind === "arrived") attackers.set(e.attacker, { id: e.attacker, at: e.at, inside: true, moments: [], items: [], ifs: [], disks: new Map(), tried: 0 });
@@ -91,7 +100,7 @@ async function preview() {
   $("mode").textContent = "Recording of the attacker's screen"; note("Loading the recording…");
   try {
     const s = await ask("screen", { attacker: chosen, moment }, 15); if (previewed !== key || live) return;
-    glass(s, false).write(Uint8Array.from(atob(s.data), (c) => c.charCodeAt(0)));
+    const t = glass(s, false); t.write(Uint8Array.from(atob(s.data), (c) => c.charCodeAt(0)), () => t === term && whole());
     note(m.computers ? "Open the company to get all three real computers back as they were then, still working together." : "Open this computer to get the real machine back as it was then, with its memory, programs and files.");
   } catch { if (previewed === key && !live) { previewed = undefined; note("The recording did not arrive. Click the step again to retry.", true); } }
 }
@@ -189,7 +198,7 @@ tape.onkeydown = (e) => {
   const to = { ArrowLeft: all[i - 1], ArrowRight: all[i + 1], Home: all[0], End: all.at(-1) }[e.key];
   if (to) { e.preventDefault(); go(to); }
 };
-addEventListener("resize", () => fit?.fit());
+addEventListener("resize", () => (fit ? fit.fit() : term && whole()));
 
 $("report").onclick = async () => {
   try {
