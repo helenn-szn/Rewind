@@ -16,6 +16,7 @@
       <div class="steps"><ol id="steps" aria-label="What the attacker did"></ol><h2 id="ifs-title" hidden>What if?</h2><ol id="ifs"></ol></div>
       <article class="view" id="view">
         <div class="bar"><div><p class="mode" id="mode"></p><p class="after" id="after"></p></div><div class="acts"><button id="disk" type="button">Check the disk</button><button id="if" type="button">What if?</button><button id="act" type="button"></button></div></div>
+        <div class="computers" id="computers" role="group" aria-label="Which computer" hidden><button type="button" data-computer="web">Website</button><button type="button" data-computer="db">Database</button><button type="button" data-computer="backup">Backup</button><span id="which"></span></div>
         <form class="ask" id="ask" hidden>
           <label for="command">Run this in two copies of this moment, one with no internet and one with a pretend internet</label>
           <div><textarea id="command" rows="2" spellcheck="false" maxlength="4000"></textarea><button id="run">Run in both</button></div>

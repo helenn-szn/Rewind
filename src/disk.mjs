@@ -3,6 +3,7 @@
 // the save writes that out first, by a program of ours that asks the kernel itself. Its disk is then opened elsewhere.
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
+import { Company } from "./company.mjs";
 const file = (n, as) => readFileSync(new URL(`../inside/${n}`, import.meta.url), as);
 const words = (x, most) => String(x ?? "").slice(0, most);
 const json = (r, who) => { try { return JSON.parse(r.out); } catch { throw new Error(`${who} gave no usable answer: ${words((r.err || r.out).trim().split("\n").at(-1), 200)}`); } };
@@ -50,8 +51,9 @@ export async function look({ cluster, from, to, labels = {}, watch = () => {} })
   }
 }
 
-export async function checkDisk({ cluster, record, attacker, moment }) {
+export async function checkDisk({ cluster, record, attacker, moment, computer }) {
   const m = record.moment(attacker, moment); if (!m) throw new Error("There is no such moment.");
-  const [from, to] = [await cluster.start(), await cluster.point(m.point)];
-  return record.add({ kind: "disk", attacker, moment, ...(await look({ cluster, from, to, labels: { attacker: String(attacker), moment: String(moment) } })) });
+  if (m.points && !m.points[computer]) throw new Error("There is no such computer.");
+  const from = m.points ? (await Company.start(cluster))[computer] : await cluster.start(), to = await cluster.point(m.points?.[computer] ?? m.point);
+  return record.add({ kind: "disk", attacker, moment, ...(m.points ? { computer } : {}), ...(await look({ cluster, from, to, labels: { attacker: String(attacker), moment: String(moment) } })) });
 }

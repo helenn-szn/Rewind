@@ -1,4 +1,5 @@
 // guard <interface>: stops and tells all a machine tries to send, one line of JSON each, until standard input closes.
+// A line "allow <address>" on standard input lets the machine reach that peer; each connection to it is told.
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <errno.h>
@@ -34,7 +35,7 @@ static int told(void *ctx, void *data, size_t size)
 	inet_ntop(AF_INET, &t->to, to, sizeof to);
 	const char *p = t->protocol == IPPROTO_TCP ? "tcp" : t->protocol == IPPROTO_UDP ? "udp" : t->protocol == IPPROTO_ICMP ? "icmp" : "other";
 	if (t->protocol == IPPROTO_UDP && t->port == 53) asked(t, name, sizeof name);
-	printf("{\"tried\":{\"protocol\":\"%s\",\"to\":\"%s\",\"port\":%u,\"name\":\"%s\"}}\n", p, to, t->port, name);
+	printf("{\"%s\":{\"protocol\":\"%s\",\"to\":\"%s\",\"port\":%u,\"name\":\"%s\"}}\n", t->kind == PEER ? "reached" : "tried", p, to, t->port, name);
 	return 0;
 }
 int main(int argc, char **argv)
@@ -51,11 +52,20 @@ int main(int argc, char **argv)
 	setvbuf(stdout, NULL, _IOLBF, 0);
 	printf("{\"guarding\":true}\n");
 	struct pollfd in[2] = {{ .fd = 0, .events = POLLIN }, { .fd = ring_buffer__epoll_fd(r), .events = POLLIN }};
-	char b[64];
+	char b[512], line[64]; size_t have = 0;
 	for (;;) {
 		if (poll(in, 2, -1) < 0 && errno != EINTR) break;
 		if (in[1].revents) ring_buffer__consume(r);
-		if (in[0].revents && read(0, b, sizeof b) <= 0) break;
+		if (!in[0].revents) continue;
+		ssize_t n = read(0, b, sizeof b);
+		if (n <= 0) break;
+		for (ssize_t i = 0; i < n; i++) {
+			if (b[i] != '\n') { if (have < sizeof line - 1) line[have++] = b[i]; continue; }
+			line[have] = 0; have = 0;
+			struct in_addr a; __u8 yes = 1;
+			int ok = !strncmp(line, "allow ", 6) && inet_pton(AF_INET, line + 6, &a) == 1 && !bpf_map_update_elem(bpf_map__fd(s->maps.peers), &a.s_addr, &yes, BPF_ANY);
+			printf("{\"allowed\":%s}\n", ok ? "true" : "false");
+		}
 	}
 	__u64 v[SLOTS] = {0};
 	for (__u32 k = 0; k < SLOTS; k++) bpf_map_lookup_elem(bpf_map__fd(s->maps.counts), &k, &v[k]);

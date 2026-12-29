@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// rewind up | prove [saves] | bench [copies] | list | open <attacker> <moment> | clean [--saves]
+// rewind up [company] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company | clean [--saves]
 import { readFileSync } from "node:fs";
 import { hostname, release } from "node:os";
 import { Cluster } from "./cluster.mjs";
@@ -7,17 +7,17 @@ import { Record } from "./record.mjs";
 import { openDoor } from "./receptionist.mjs";
 import { openScreen } from "./web.mjs";
 import { prove } from "./prove.mjs";
-import { tryCompany } from "./company.mjs";
+import { Company, tryCompany } from "./company.mjs";
 const directory = process.env.REWIND_DATA ?? "data", [what, ...rest] = process.argv.slice(2);
 const record = new Record(directory);
 
 async function up() {
   const cluster = await Cluster.open();
   for (const l of await cluster.clean()) console.log(`left over: ${l}`);
-  console.log("Preparing the fake server...");
-  const door = await openDoor({ cluster, record, directory, start: await cluster.start(), port: Number(process.env.REWIND_PORT ?? 2222) });
+  const whole = rest[0] === "company", made = whole ? { company: await Company.start(cluster, console.log) } : (console.log("Preparing the fake server..."), { start: await cluster.start() });
+  const door = await openDoor({ cluster, record, directory, ...made, port: Number(process.env.REWIND_PORT ?? 2222) });
   const screen = await openScreen({ cluster, record, port: Number(process.env.REWIND_SCREEN ?? 7700) });
-  console.log(`The trap is set, on this server only${cluster.guarded ? ", with the guard on every copy" : ". THE GUARD IS OFF (REWIND_GUARD=off)"}.
+  console.log(`The trap is set${whole ? ", a company of three computers for each attacker" : ""}, on this server only${cluster.guarded ? ", with the guard on every copy" : ". THE GUARD IS OFF (REWIND_GUARD=off)"}.
 
 Be the attacker, on this server:  ssh -p ${door.port} root@127.0.0.1   (password: admin)
 See the screen, from your laptop:  ssh -N -o ServerAliveInterval=10 -o ExitOnForwardFailure=yes -L ${screen.port}:127.0.0.1:${screen.port} ${release().includes("boxd") ? `${hostname()}.boxd` : "<this server>"}
@@ -33,11 +33,11 @@ function list() {
   let last; for (const m of moments) { if (m.attacker !== last) console.log(`\nAttacker ${(last = m.attacker)}`); console.log(`  moment ${String(m.moment).padStart(2)}  ${m.at.slice(11, 19)}  ${m.why}`); }
   console.log(`\nOpen one:  ./rewind open <attacker> <moment>`);
 }
-async function open(attacker, moment) {
+async function open(attacker, moment, computer = "web") {
   const m = record.moment(Number(attacker), Number(moment));
   if (!m) throw new Error("no such moment; see ./rewind list");
   const cluster = await Cluster.open(), from = performance.now();
-  const { machine, guard } = await cluster.copy(await cluster.point(m.point), "rewind", { attacker: String(m.attacker), moment: String(m.moment) });
+  const { machine, guard } = await cluster.copy(await cluster.point(m.points?.[computer] ?? m.point), "rewind", { attacker: String(m.attacker), moment: String(m.moment) });
   console.log(`This is attacker ${m.attacker}'s computer just after: ${m.why}\n(rewound in ${Math.round(performance.now() - from)} ms; a copy, so nothing here changes the evidence. Type exit to leave.)\n`);
   const { stdin, stdout } = process, shell = await cluster.shell(machine, { columns: stdout.columns ?? 80, rows: stdout.rows ?? 24 });
   stdin.setRawMode?.(true); stdin.on("data", (b) => shell.write(b).catch(() => {}));
@@ -76,5 +76,5 @@ async function proof(asked) {
 }
 async function company() { const cluster = await Cluster.open(); let bad = 1; try { ({ bad } = await tryCompany({ cluster })); } finally { await cluster.close(); } process.exit(bad ? 1 : 0); }
 const commands = { up, company, prove: () => proof(rest[0]), bench: () => bench(rest[0]), list, open: () => open(...rest), clean };
-if (!commands[what]) { console.log("usage: ./rewind up | prove [saves] | bench [copies] | list | open <attacker> <moment> | clean [--saves]"); process.exit(2); }
+if (!commands[what]) { console.log("usage: ./rewind up [company] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company | clean [--saves]"); process.exit(2); }
 try { await commands[what](); } catch (e) { console.error(e.message, e.failure ? JSON.stringify(e.failure) : ""); process.exit(1); }

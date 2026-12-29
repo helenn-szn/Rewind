@@ -37,7 +37,7 @@ export class Cluster {
   static async open() { return new Cluster(await connect()); }
   constructor(client) { this.client = client; this.guarded = process.env.REWIND_GUARD !== "off"; }
 
-  async #machine(role, from, labels = {}, shared, name = HOSTNAME) {
+  async #machine(role, from, labels = {}, { network: shared, name = HOSTNAME, egress = false } = {}) {
     const { client } = this, all = { app: TAG, role, ...labels };
     // Its own network, so no copy reaches another; nothing may leave.
     const network = shared ?? await client.network.create({ name: `${TAG}-net`, labels: all });
@@ -47,7 +47,7 @@ export class Cluster {
         name, labels: all, from,
         // args is given too: without it virtax adds the image's own argument to our command.
         ...(from.point ? {} : { command: ["sleep"], args: ["infinity"] }),
-        devices: [client.machine.device.net({ name: "main", network, egress: false })],
+        devices: [client.machine.device.net({ name: "main", network, egress })],
       });
       return await client.machine.until(made, "running");
     } catch (e) { // half a copy is no copy: leave nothing of it
@@ -68,14 +68,23 @@ export class Cluster {
     return point;
   }
 
+  /** A machine dressed as the fake server that may reach the internet, for putting programs on it before any attacker comes. */
+  async workshop(script) {
+    const m = await this.#machine("golden", await this.client.image.oci(IMAGE), {}, { egress: true });
+    try {
+      for (const s of [DRESS, script]) { const r = await this.run(m, ["sh", "-c", s], { timeout: 300 }); if (r.code !== 0) throw new Error(`the fake company could not be made: ${(r.err || r.out).trim().split("\n").at(-1)}`); }
+      return await this.save(m, { role: "workshop", attacker: "none", moment: "workshop" });
+    } finally { await this.remove(m); }
+  }
+
   #turn = Promise.resolve();
   /** A new machine that goes on from a save, its memory, programs and files as they were, with the guard in front
    *  of it: { machine, guard }. A copy that cannot be guarded is removed, never handed out. */
-  async copy(point, role, labels) {
+  async copy(point, role, labels, where) {
     const from = await this.client.image.point(point);
     // One at a time, so that the one checkpoint that appears is this machine's.
     const mine = this.#turn.then(async () => {
-      const before = this.guarded ? checkpoints() : undefined, machine = await this.#machine(role, from, labels);
+      const before = this.guarded ? checkpoints() : undefined, machine = await this.#machine(role, from, labels, where);
       if (!this.guarded) return { machine };
       try {
         const now = [...checkpoints()].filter((c) => !before.has(c));
@@ -88,7 +97,7 @@ export class Cluster {
   }
   /** A copy without our guard, on a network given or its own: only for proving what virtax stops by itself. */
   async unguarded(point, network, name) {
-    const from = await this.client.image.point(point), mine = this.#turn.then(() => this.#machine("prove", from, {}, network, name));
+    const from = await this.client.image.point(point), mine = this.#turn.then(() => this.#machine("prove", from, {}, { network, name }));
     this.#turn = mine.catch(() => {});
     return mine;
   }

@@ -15,9 +15,11 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const clock = (at) => new Date(at).toLocaleTimeString("en-GB");
 const count = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
-const reach = (t) => t.name ? `Looked up ${t.name}. Stopped.` : `Tried to reach ${t.to}${t.port ? ` on port ${t.port}` : ""}. Stopped.`;
+const called = { web: "the website", db: "the database", backup: "the backup" };
+const moved = (e) => `Went from ${called[e.from]} to ${called[e.into]}${e.port === 22 ? "" : `, port ${e.port}`}.`;
+const reach = (t) => (t.computer && t.computer !== "web" ? `From ${called[t.computer]}: ` : "") + (t.name ? `Looked up ${t.name}. Stopped.` : `Tried to reach ${t.to}${t.port ? ` on port ${t.port}` : ""}. Stopped.`);
 
-let attackers = new Map(), chosen, moment, follow = true, ready = false, live, asking, result, looking;
+let attackers = new Map(), chosen, moment, follow = true, ready = false, live, asking, result, looking, computer = "web";
 const theme = { background: "#0f1a19", foreground: "#d5e5df", cursor: "#ffd38a", selectionBackground: "#35534d" };
 let term, fit;
 function clear() { term?.dispose(); term = fit = undefined; $("glass").replaceChildren(); }
@@ -34,8 +36,9 @@ function take(e) {
   const a = attackers.get(e.attacker); if (!a) return;
   if (e.kind === "saved") { a.moments.push(e); a.items.push(e); if (chosen === a.id && follow && !live) moment = e.moment; }
   if (e.kind === "tried") { a.tried++; a.items.push(e); }
+  if (e.kind === "moved") a.items.push(e);
   if (e.kind === "what-if") a.ifs.push(e);
-  if (e.kind === "disk") a.disks.set(e.moment, e);
+  if (e.kind === "disk") a.disks.set(`${e.moment}/${e.computer ?? "web"}`, e);
   if (e.kind === "left") a.inside = false;
 }
 function draw() {
@@ -52,18 +55,19 @@ function draw() {
     const li = el("li", {}, b); li.setAttribute("aria-current", a.id === chosen); return li;
   }));
   const a = attackers.get(chosen), n = a.items.length, left = (i) => (n < 2 ? 0 : (i / (n - 1)) * 100);
-  $("ticks").replaceChildren(...a.items.map((e, i) => { const t = el("i", { className: `tick ${e.kind}`, title: e.kind === "saved" ? e.why : reach(e) }); t.style.left = left(i) + "%"; return t; }));
+  $("ticks").replaceChildren(...a.items.map((e, i) => { const t = el("i", { className: `tick ${e.kind}`, title: e.kind === "saved" ? e.why : e.kind === "moved" ? moved(e) : reach(e) }); t.style.left = left(i) + "%"; return t; }));
   const at = a.items.findIndex((e) => e.kind === "saved" && e.moment === moment);
   $("head").hidden = at < 0; $("head").style.left = `calc(22px + (100% - 44px) * ${left(Math.max(0, at)) / 100})`;
   const m = a.moments.find((x) => x.moment === moment), tape = $("tape");
   tape.setAttribute("aria-valuemax", a.moments.length); tape.setAttribute("aria-valuenow", moment ?? 1); tape.setAttribute("aria-valuetext", m ? `${clock(m.at)}, after ${m.why}` : "");
   $("steps").replaceChildren(...a.items.map((e) => {
+    if (e.kind === "moved") return el("li", { className: "moved" }, el("span", { className: "t", textContent: clock(e.at) }), el("p", { textContent: moved(e) }));
     if (e.kind === "tried") return el("li", { className: "tried" }, el("span", { className: "t", textContent: clock(e.at) }), el("p", { textContent: reach(e) }));
     const li = el("li", {}, el("button", { type: "button", onclick: () => go(e.moment) }, el("time", { textContent: clock(e.at) }), el("code", { textContent: e.moment === 1 ? "logged in" : e.why })));
     li.setAttribute("aria-current", e.moment === moment && !result); return li;
   }));
   $("ifs-title").hidden = !a.ifs.length;
-  $("ifs").replaceChildren(...a.ifs.map((e) => { const li = el("li", {}, el("button", { type: "button", onclick: () => { shut(); looking = false; moment = e.moment; follow = false; result = e; asking = true; draw(); } }, el("time", { textContent: clock(e.at) }), el("code", { textContent: e.command }))); li.setAttribute("aria-current", result === e); return li; }));
+  $("ifs").replaceChildren(...a.ifs.map((e) => { const li = el("li", {}, el("button", { type: "button", onclick: () => { shut(); looking = false; moment = e.moment; computer = e.computer ?? "web"; follow = false; result = e; asking = true; draw(); } }, el("time", { textContent: clock(e.at) }), el("code", { textContent: e.command }))); li.setAttribute("aria-current", result === e); return li; }));
   $("report").hidden = false;
   $("steps").querySelector("[aria-current=true]")?.scrollIntoView({ block: "nearest" });
   preview();
@@ -72,21 +76,23 @@ function draw() {
 let previewed;
 async function preview() {
   const m = attackers.get(chosen)?.moments.find((x) => x.moment === moment);
+  $("computers").hidden = !m?.computers; for (const b of $("computers").querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.computer === computer);
+  $("which").textContent = live ? "All three are alive, as they were at one instant." : asking || looking ? "" : "Pick the one to open.";
   if (live) return;
-  $("act").disabled = !m; $("if").disabled = $("disk").disabled = !m; $("disk").textContent = looking ? "Back to the recording" : "Check the disk"; $("act").textContent = "Open this computer"; $("if").textContent = asking ? "Back to the recording" : "What if?"; $("view").classList.remove("live");
+  $("act").disabled = !m; $("if").disabled = $("disk").disabled = !m; $("disk").textContent = looking ? "Back to the recording" : "Check the disk"; $("act").textContent = m?.computers ? "Open the company" : "Open this computer"; $("if").textContent = asking ? "Back to the recording" : "What if?"; $("view").classList.remove("live");
   $("ask").hidden = !asking; $("both").hidden = !asking && !looking; $("both").classList.toggle("one", Boolean(looking)); $("glass").hidden = Boolean(asking || looking);
-  const key = m && `${chosen}/${moment}/${looking ? "disk" : asking ? "if" : "screen"}`; if (key && previewed === key && !asking && !looking) return; previewed = key;
+  const key = m && `${chosen}/${moment}/${looking || asking ? computer : ""}${looking ? "disk" : asking ? "if" : "screen"}`; if (key && previewed === key && !asking && !looking) return; previewed = key;
   // Whatever was on the glass belongs to another moment: it goes before anything else happens.
   clear();
   if (!m) { $("mode").textContent = "Waiting for the first save"; $("after").textContent = ""; return note(""); }
   $("after").textContent = m.moment === 1 ? "just after logging in" : `just after: ${m.why}`;
-  if (looking) { $("mode").textContent = `The disk, read from outside, at ${clock(m.at)}`; return shelf(attackers.get(chosen).disks.get(moment)); }
+  if (looking) { $("mode").textContent = `The disk, read from outside, at ${clock(m.at)}`; return shelf(attackers.get(chosen).disks.get(`${moment}/${computer}`)); }
   if (asking) { $("mode").textContent = `What if, from ${clock(m.at)}`; return compare(); }
   $("mode").textContent = "Recording of the attacker's screen"; note("Loading the recording…");
   try {
     const s = await ask("screen", { attacker: chosen, moment }, 15); if (previewed !== key || live) return;
     glass(s, false).write(Uint8Array.from(atob(s.data), (c) => c.charCodeAt(0)));
-    note("Open this computer to get the real machine back as it was then, with its memory, programs and files.");
+    note(m.computers ? "Open the company to get all three real computers back as they were then, still working together." : "Open this computer to get the real machine back as it was then, with its memory, programs and files.");
   } catch { if (previewed === key && !live) { previewed = undefined; note("The recording did not arrive. Click the step again to retry.", true); } }
 }
 let running = false;
@@ -108,7 +114,7 @@ function side(r) {
 // What a clean machine read on the saved disk.
 let checking;
 function shelf(d) {
-  const busy = checking === `${chosen}/${moment}`;
+  const busy = checking === `${chosen}/${moment}/${computer}`;
   if (!d) { $("both").replaceChildren(); if (!busy && checking) note("Another disk is being checked. Come back to this one after it."); else if (busy) note("Opening the saved disk on a clean computer. This can take up to a minute."); return; }
   const hidden = new Set(d.hidden), cache = (f) => /^\/usr\/local\/lib\/python[\d.]+\/(.*\/)?__pycache__\/[^/]+\.pyc$/.test(f.path ?? f), kept = (all) => all.filter((f) => !cache(f) || hidden.has(f.path));
   const rest = [...d.added, ...d.changed].filter((f) => cache(f) && !hidden.has(f.path));
@@ -122,19 +128,27 @@ function shelf(d) {
 }
 $("disk").onclick = async () => {
   looking = !looking; asking = result = undefined; previewed = undefined; if (live) shut(); draw();
-  const at = [chosen, moment], here = () => looking && !live && chosen === at[0] && moment === at[1]; if (!looking || checking || attackers.get(chosen).disks.has(moment)) return;
+  check();
+};
+async function check() {
+  const at = [chosen, moment, computer], here = () => looking && !live && chosen === at[0] && moment === at[1] && computer === at[2]; if (!looking || checking || attackers.get(chosen).disks.has(`${moment}/${computer}`)) return;
   checking = at.join("/"); draw(); let bad;
-  try { const said = await ask("disk", { attacker: at[0], moment: at[1] }, 180); attackers.get(at[0])?.disks.set(at[1], said); } catch (e) { bad = e.message; }
+  try { const said = await ask("disk", { attacker: at[0], moment: at[1], computer: at[2] }, 180); attackers.get(at[0])?.disks.set(`${at[1]}/${at[2]}`, said); } catch (e) { bad = e.message; }
   checking = undefined; if (!here()) return; if (bad) note(`Could not check the disk: ${bad}`, true); else draw();
+}
+for (const b of $("computers").querySelectorAll("button")) b.onclick = () => {
+  if (b.dataset.computer === computer) return; computer = b.dataset.computer; result = undefined;
+  if (live) { live.clear(); send({ go: computer }); }
+  draw(); if (looking) check();
 };
 $("if").onclick = () => { asking = !asking; looking = false; result = undefined; previewed = undefined; if (live) shut(); draw(); if (asking) $("command").focus(); };
 $("ask").onsubmit = async (e) => {
   e.preventDefault(); const command = $("command").value.trim(); if (!command || running) return;
-  const at = [chosen, moment]; running = true; result = undefined; compare(); note("Opening two copies and running it in both. This can take up to a minute.");
+  const at = [chosen, moment, computer]; running = true; result = undefined; compare(); note("Opening two copies and running it in both. This can take up to a minute.");
   let said, bad;
-  try { said = await ask("what-if", { attacker: chosen, moment, command }, 120); } catch (e) { bad = e.message; }
+  try { said = await ask("what-if", { attacker: chosen, moment, command, computer }, 120); } catch (e) { bad = e.message; }
   running = false;
-  if (chosen !== at[0] || moment !== at[1] || !asking || live) return $("run").disabled = false;
+  if (chosen !== at[0] || moment !== at[1] || computer !== at[2] || !asking || live) return $("run").disabled = false;
   if (said) { result = attackers.get(chosen).ifs.find((x) => x.at === said.at) ?? said; draw(); } else { compare(); note(`Could not compare: ${bad}`, true); }
 };
 const note = (t, bad = false) => { $("note").textContent = t; $("note").className = bad ? "note bad" : "note"; };
@@ -146,14 +160,15 @@ function openComputer() {
   $("act").disabled = true; $("act").textContent = "Rewinding…"; $("mode").textContent = `Rewinding to ${clock(m.at)}`; note("");
   t.onData((d) => live === mine && send(packed.encode(d)));
   t.onResize(({ cols, rows }) => live === mine && send({ resize: { columns: cols, rows } }));
-  mine.write = (b) => t.write(b);
+  mine.write = (b) => t.write(b); mine.clear = () => { t.reset(); note(`Going to ${called[computer]}…`); };
   mine.over = (why) => { if (live !== mine) return; live = undefined; previewed = undefined; draw(); if (why) note(`Could not open it: ${why}`, true); };
   mine.hear = (s) => {
-    if (s.opened !== undefined) { $("view").classList.add("live"); $("mode").textContent = `Live computer, back at ${clock(m.at)}`; $("act").disabled = false; $("act").textContent = "Close this copy"; note(`Rewound in ${s.opened} ms. This is a copy: nothing you do here changes the evidence.`); t.focus(); }
+    if (s.opened !== undefined) { $("view").classList.add("live"); $("mode").textContent = `Live computer, back at ${clock(m.at)}`; $("act").disabled = false; $("act").textContent = "Close this copy"; preview(); note(`Rewound in ${s.opened} ms. This is a copy: nothing you do here changes the evidence.`); t.focus(); }
+    if (s.at) { note(`Now on ${called[s.at]}.`); t.focus(); }
     if (s.tried) note(`This copy: ${reach(s.tried)}`, true);
     if (s.failed || s.gone) mine.over(s.failed);
   };
-  if (!send({ open: { attacker: chosen, moment, number: mine.number, columns: t.cols, rows: t.rows } })) mine.over("there is no contact with the trap");
+  if (!send({ open: { attacker: chosen, moment, computer, number: mine.number, columns: t.cols, rows: t.rows } })) mine.over("there is no contact with the trap");
 }
 function shut() { if (live) send({ shut: true }); live = undefined; previewed = undefined; }
 $("act").onclick = () => { if (live) { shut(); draw(); } else openComputer(); };

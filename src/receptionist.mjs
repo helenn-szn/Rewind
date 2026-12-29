@@ -1,8 +1,10 @@
-// The front door. It speaks SSH, gives each visitor a private copy, and saves that copy after every command.
+// The front door. It speaks SSH, gives each visitor a private copy, of one computer or of a whole company, and saves
+// that copy after every command.
 import ssh2 from "ssh2";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sleep, text } from "./cluster.mjs";
+import { Company } from "./company.mjs";
 
 const PASSWORDS = new Set(["admin", "password", "123456", "root", "letmein"]); // weak on purpose
 const QUIET = 250, LONGEST = 3000; // ms: a command is taken as done once its output rests, or after this long
@@ -30,8 +32,9 @@ export class Typed {
 
 class Visit {
   #moment = 0; #saving = Promise.resolve(); #lastOutput = 0;
-  constructor({ cluster, record, say, attacker, machine, guard }) {
-    Object.assign(this, { cluster, record, say, attacker, machine, guard });
+  constructor({ cluster, record, say, attacker, machine, guard, company }) {
+    Object.assign(this, { cluster, record, say, attacker, machine, guard, company });
+    company?.tell((e) => { record.add({ ...e, attacker }); say(e.kind === "moved" ? `attacker ${attacker}: went from ${e.from} to ${e.into}, port ${e.port}` : `attacker ${attacker}: STOPPED ${e.computer} to ${e.name || e.to}${e.port ? `, port ${e.port}` : ""}`); });
     guard?.tell((t) => {
       record.add({ kind: "tried", attacker, ...t });
       say(`attacker ${attacker}: STOPPED ${t.protocol} to ${t.name || t.to}${t.port ? `, port ${t.port}` : ""}`);
@@ -43,9 +46,10 @@ class Visit {
     return (this.#saving = this.#saving.then(async () => {
       const moment = ++this.#moment, from = performance.now();
       try {
-        const point = await this.cluster.save(this.machine, { attacker: String(this.attacker), moment: String(moment) });
+        const labels = { attacker: String(this.attacker), moment: String(moment) }, all = this.company && (await this.company.save(labels));
+        const point = all ? all.web : await this.cluster.save(this.machine, labels);
         const ms = Math.round(performance.now() - from);
-        this.record.add({ kind: "saved", attacker: this.attacker, moment, why, point: point.id, ms });
+        this.record.add({ kind: "saved", attacker: this.attacker, moment, why, point: point.id, ...(all ? { points: Object.fromEntries(Object.entries(all).map(([r, p]) => [r, p.id])) } : {}), ms });
         this.say(`attacker ${this.attacker}: saved moment ${moment} in ${ms} ms, after: ${why}`);
       } catch (e) {
         this.record.add({ kind: "not-saved", attacker: this.attacker, moment, why, error: e.message });
@@ -61,16 +65,19 @@ class Visit {
     if (!this.over) await this.save(command); // after `exit` there is no computer left to save
   }
   settled() { return this.#saving; }
+  end() { return this.company ? this.company.remove() : this.cluster.remove(this.machine, this.guard); }
 }
 
-export async function openDoor({ cluster, record, start, directory, port = 2222, address = "127.0.0.1", say = console.log, ready = 1 }) {
+export async function openDoor({ cluster, record, start, company, directory, port = 2222, address = "127.0.0.1", say = console.log, ready = 1 }) {
   let next = record.nextAttacker(), closing = false;
   const visits = new Set();
+  // One computer, or a company of three. A company is given a moment to find each other at their new addresses.
+  const make = async () => { if (!company) return cluster.copy(start, "attacker"); const c = await Company.open(cluster, company, "attacker"); await sleep(2500); return { machine: c.machines.web, company: c }; };
   // Copies made ahead, so a visitor never waits for one.
   const pool = []; let filling = Promise.resolve();
-  const fill = () => (filling = filling.then(async () => { while (!closing && pool.length < ready) pool.push(await cluster.copy(start, "attacker")); }).catch((e) => say(`no copy made ahead: ${e.message}`)));
+  const fill = () => (filling = filling.then(async () => { while (!closing && pool.length < ready) pool.push(await make()); }).catch((e) => say(`no copy made ahead: ${e.message}`)));
   await fill();
-  const take = async () => { const m = pool.shift(); if (m) { fill(); return m; } return cluster.copy(start, "attacker"); };
+  const take = async () => { const m = pool.shift(); if (m) { fill(); return m; } return make(); };
 
   const server = new ssh2.Server({ hostKeys: [hostKey(directory)], ident: "OpenSSH_9.2p1 Debian-2+deb12u3" }, (peer, info) => {
     let visit;
@@ -81,8 +88,8 @@ export async function openDoor({ cluster, record, start, directory, port = 2222,
       return PASSWORDS.has(a.password) ? a.accept() : a.reject(["password"]);
     });
     const begin = () => (visit ??= (async () => {
-      const attacker = next++, from = performance.now(), { machine, guard } = await take();
-      const v = new Visit({ cluster, record, say, attacker, machine, guard });
+      const attacker = next++, from = performance.now(), { machine, guard, company } = await take();
+      const v = new Visit({ cluster, record, say, attacker, machine, guard, company });
       visits.add(v);
       const ms = Math.round(performance.now() - from);
       record.add({ kind: "arrived", attacker, from: info.ip, machine: machine.id, ms });
@@ -115,8 +122,8 @@ export async function openDoor({ cluster, record, start, directory, port = 2222,
         stream.end();
       });
     }));
-    peer.on("close", async () => { const v = await visit?.catch(() => {}); if (!v) return; v.over = true; await v.settled(); record.add({ kind: "left", attacker: v.attacker }); say(`attacker ${v.attacker}: left; the saves are kept`); await cluster.remove(v.machine, v.guard).catch((e) => say(`attacker ${v.attacker}: copy not removed: ${e.message}`)); visits.delete(v); });
+    peer.on("close", async () => { const v = await visit?.catch(() => {}); if (!v) return; v.over = true; await v.settled(); record.add({ kind: "left", attacker: v.attacker }); say(`attacker ${v.attacker}: left; the saves are kept`); await v.end().catch((e) => say(`attacker ${v.attacker}: copy not removed: ${e.message}`)); visits.delete(v); });
   });
   await new Promise((ok, no) => server.once("error", no).listen(port, address, ok));
-  return { port: server.address().port, async close() { closing = true; server.close(); await filling; for (const v of visits) await v.settled(); for (const g of [...pool, ...visits]) await g.guard?.off(); } };
+  return { port: server.address().port, async close() { closing = true; server.close(); await filling; for (const v of visits) await v.settled(); for (const g of [...pool, ...visits]) { await g.guard?.off(); for (const o of Object.values(g.company?.guards ?? {})) await o.off(); } } };
 }

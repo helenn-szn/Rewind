@@ -19,7 +19,10 @@ const before = cluster.run; cluster.run = async (m, c, o) => c.length === 1 ? { 
 const screen = await openScreen({ cluster, record, port: 7700 });
 console.log(screen.link);
 if (process.argv[2] !== "empty") {
-  const door = await openDoor({ cluster, record, directory, start: await cluster.start(), port: 0 });
+  const whole = process.argv[2] === "company", { Company } = await import("../src/company.mjs"); let n = 0;
+  if (whole) { const r = cluster.run; cluster.run = async (m, c, o) => c[3] === "ask" ? { code: 0, err: "", out: JSON.stringify({ have: (n += 60), sent: n, acked: n, links: 1, broken: "" }) } : c[2]?.includes("cat > ") ? { code: 0, out: "", err: "" } : r(m, c, o); const l = cluster.launch; cluster.launch = async (m, c, o) => o?.keep ? { exit: Promise.resolve() } : l(m, c, o); const sh = cluster.shell; cluster.shell = async (m, s) => { const x = await sh(m, s); void x.write(`PS1='root@${m.name}:~# '; clear\r`); return x; }; }
+  const door = await openDoor({ cluster, record, directory, ...(whole ? { company: await Company.start(cluster) } : { start: await cluster.start() }), port: 0 });
+  if (whole) setTimeout(() => { record.add({ kind: "moved", attacker: 1, from: "web", into: "db", protocol: "tcp", port: 22 }); record.add({ kind: "tried", attacker: 1, computer: "db", protocol: "tcp", to: "203.0.113.9", port: 443, name: "" }); }, 3000);
   const visit = (words, stay) => new Promise((ok) => { const c = new ssh2.Client(); c.on("ready", () => c.shell(async (_e, s) => { s.on("data", () => {}); await sleep(900); for (const w of words) { if (w.tried) { record.add({ kind: "tried", attacker: w.on, ...w.tried }); continue; } s.write(w + "\r"); await sleep(700); } if (!stay) c.end(); ok(); })).connect({ host: "127.0.0.1", port: door.port, username: "root", password: "admin" }); });
   await visit(["echo id,name,balance > customers.csv", "cat customers.csv", "echo stolen > loot.txt", { on: 1, tried: { protocol: "udp", to: "10.64.0.1", port: 53, name: "evil.example" } }, { on: 1, tried: { protocol: "tcp", to: "203.0.113.9", port: 443, name: "" } }, "rm loot.txt", "ls loot.txt", "echo '<img src=x onerror=alert(1)>'"]);
   await visit(["whoami", "uname -a"], true);

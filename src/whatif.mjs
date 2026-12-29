@@ -39,12 +39,13 @@ export function telling(mine, other) {
 }
 function sort(a, b) { for (const k of ["added", "changed", "removed"]) { const [x, y] = [telling(a[k], b[k]), telling(b[k], a[k])]; a[k] = x.only; b[k] = y.only; (a.rest ??= []).push(...x.rest); (b.rest ??= []).push(...y.rest); } }
 
-export async function whatIf({ cluster, record, attacker, moment, command }) {
+export async function whatIf({ cluster, record, attacker, moment, command, computer }) {
   const m = record.moment(attacker, moment); if (!m) throw new Error("There is no such moment.");
   if (typeof command !== "string" || !command.trim() || command.length > 4000) throw new Error("Give a command of up to 4000 characters.");
-  const point = await cluster.point(m.point), labels = { attacker: String(attacker), moment: String(moment) };
+  if (m.points && !m.points[computer]) throw new Error("There is no such computer.");
+  const point = await cluster.point(m.points?.[computer] ?? m.point), labels = { attacker: String(attacker), moment: String(moment) };
   const both = await Promise.allSettled([false, true].map((online) => one({ cluster, point, labels, command, online })));
   const bad = both.find((r) => r.status === "rejected"); if (bad) throw bad.reason;
   sort(both[0].value, both[1].value);
-  return record.add({ kind: "what-if", attacker, moment, command, without: both[0].value, withit: both[1].value });
+  return record.add({ kind: "what-if", attacker, moment, ...(m.points ? { computer } : {}), command, without: both[0].value, withit: both[1].value });
 }

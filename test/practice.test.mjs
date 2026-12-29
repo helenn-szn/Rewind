@@ -87,6 +87,23 @@ test("the disk check opens both saves on a clean machine and marks what is hidde
   await cluster.close(); await pretend.close();
 });
 
+test("a company is saved whole while held still, copied whole, and leaves nothing", { timeout: 60000 }, async () => {
+  const { Company, ROLES } = await import("../src/company.mjs"), pretend = await control({ exec: () => ({ output: "", code: 0 }) }), cluster = await Cluster.open(), { client } = cluster, hosts = []; let n = 0;
+  cluster.run = async (m, c, o) => { if (c[0] === "sh" && c[2] === "cat > /etc/hosts") hosts.push(o.input); return { code: 0, err: "", out: c[3] === "ask" ? JSON.stringify({ have: (n += 60), sent: n, acked: n, links: 1, broken: "" }) : "" }; };
+  cluster.launch = async () => ({ exit: Promise.resolve() });
+  const save = cluster.save.bind(cluster), phases = []; cluster.save = async (m, l) => { if (l.computer) for (const x of await client.machine.list()) phases.push(x.phase); return save(m, l); };
+  const start = await Company.start(cluster); assert.deepEqual(Object.keys(start), Object.keys(ROLES)); assert.ok(phases.length >= 9 && phases.every((p) => p === "paused"), phases.join());
+  assert.equal((await client.point.list()).length, 3); assert.equal((await client.machine.list()).length, 0); assert.equal((await client.network.list()).length, 0);
+  assert.deepEqual(await Company.start(cluster), start); // made once
+  const c = await Company.open(cluster, start), nets = new Set((await client.machine.list()).map((m) => m.devices.find((d) => d.kind === "net").network));
+  assert.equal(nets.size, 1); for (const [r, a] of Object.entries(c.addresses)) assert.ok(hosts.at(-1).includes(`${a} ${ROLES[r]} ${r}`)); assert.deepEqual((await client.machine.list()).map((m) => m.name).sort(), Object.values(ROLES).sort());
+  cluster.save = async (m, l) => { if (l.computer === "db") throw new Error("no room"); return save(m, l); };
+  await assert.rejects(c.save({ attacker: "1", moment: "1" }), /no room/); // a part of a company is no company
+  assert.equal((await client.point.list()).length, 3); assert.ok((await client.machine.list()).every((m) => m.phase === "running"));
+  await c.remove(); assert.equal((await client.machine.list()).length + (await client.network.list()).length, 0);
+  await cluster.close(); await pretend.close();
+});
+
 test("a comparison puts what differs first and drops nothing", async () => {
   const { telling } = await import("../src/whatif.mjs"), py = "/usr/local/lib/python3.13/json/__pycache__/x.cpython-313.pyc";
   assert.deepEqual(telling(["/root/.done", "/tmp/a", py], ["/tmp/a"]), { only: ["/root/.done"], rest: ["/tmp/a", py] });
