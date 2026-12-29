@@ -1,0 +1,9 @@
+#!/bin/bash
+cd "$(dirname "$(readlink -f "$0")")"
+[ -f ~/virtax-env ] && . ~/virtax-env
+export PATH="$HOME/.node22/bin:$PATH"
+[ -d node_modules/@xterm ] || npm install --silent --no-fund --no-audit || exit 1
+if [ "$REWIND_GUARD" != off ] && { [ ! -x guard/guard ] || [ guard/guard.bpf.c -nt guard/guard ] || [ guard/guard.c -nt guard/guard ]; }; then
+  echo "Building the guard..."; guard/build.sh || exit 1
+fi
+exec node src/rewind.mjs "$@"

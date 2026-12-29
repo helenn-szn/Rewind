@@ -1,0 +1,122 @@
+// The front door. It speaks SSH, gives each visitor a private copy, and saves that copy after every command.
+import ssh2 from "ssh2";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { sleep, text } from "./cluster.mjs";
+
+const PASSWORDS = new Set(["admin", "password", "123456", "root", "letmein"]); // weak on purpose
+const QUIET = 250, LONGEST = 3000; // ms: a command is taken as done once its output rests, or after this long
+
+function hostKey(directory) {
+  const file = join(directory, "host_key");
+  if (!existsSync(file)) writeFileSync(file, ssh2.utils.generateKeyPairSync("ed25519").private, { mode: 0o600 });
+  return readFileSync(file);
+}
+
+/** Turns keystrokes into the command lines they make. */
+export class Typed {
+  #line = "";
+  take(bytes) {
+    const done = [];
+    for (const c of text(bytes).replace(/\x1b(\[[0-9;?]*[ -/]*[@-~]|O.)/g, "")) {
+      if (c === "\r" || c === "\n") { if (this.#line.trim()) done.push(this.#line.trim()); this.#line = ""; }
+      else if (c === "\x7f" || c === "\b") this.#line = this.#line.slice(0, -1);
+      else if (c === "\x03" || c === "\x15") this.#line = "";
+      else if (c >= " ") this.#line += c;
+    }
+    return done;
+  }
+}
+
+class Visit {
+  #moment = 0; #saving = Promise.resolve(); #lastOutput = 0;
+  constructor({ cluster, record, say, attacker, machine, guard }) {
+    Object.assign(this, { cluster, record, say, attacker, machine, guard });
+    guard?.tell((t) => {
+      record.add({ kind: "tried", attacker, ...t });
+      say(`attacker ${attacker}: STOPPED ${t.protocol} to ${t.name || t.to}${t.port ? `, port ${t.port}` : ""}`);
+    });
+  }
+
+  /** Saves in turn, never two at once. A save that fails is told and does not end the visit. */
+  save(why) {
+    return (this.#saving = this.#saving.then(async () => {
+      const moment = ++this.#moment, from = performance.now();
+      try {
+        const point = await this.cluster.save(this.machine, { attacker: String(this.attacker), moment: String(moment) });
+        const ms = Math.round(performance.now() - from);
+        this.record.add({ kind: "saved", attacker: this.attacker, moment, why, point: point.id, ms });
+        this.say(`attacker ${this.attacker}: saved moment ${moment} in ${ms} ms, after: ${why}`);
+      } catch (e) {
+        this.record.add({ kind: "not-saved", attacker: this.attacker, moment, why, error: e.message });
+        this.say(`attacker ${this.attacker}: moment ${moment} NOT saved: ${e.message}`);
+      }
+    }));
+  }
+  wrote() { this.#lastOutput = performance.now(); }
+  async ran(command) {
+    this.record.add({ kind: "command", attacker: this.attacker, command });
+    const from = performance.now(); this.wrote();
+    while (performance.now() - this.#lastOutput < QUIET && performance.now() - from < LONGEST) await sleep(25);
+    if (!this.over) await this.save(command); // after `exit` there is no computer left to save
+  }
+  settled() { return this.#saving; }
+}
+
+export async function openDoor({ cluster, record, start, directory, port = 2222, address = "127.0.0.1", say = console.log, ready = 1 }) {
+  let next = record.nextAttacker(), closing = false;
+  const visits = new Set();
+  // Copies made ahead, so a visitor never waits for one.
+  const pool = []; let filling = Promise.resolve();
+  const fill = () => (filling = filling.then(async () => { while (!closing && pool.length < ready) pool.push(await cluster.copy(start, "attacker")); }).catch((e) => say(`no copy made ahead: ${e.message}`)));
+  await fill();
+  const take = async () => { const m = pool.shift(); if (m) { fill(); return m; } return cluster.copy(start, "attacker"); };
+
+  const server = new ssh2.Server({ hostKeys: [hostKey(directory)], ident: "OpenSSH_9.2p1 Debian-2+deb12u3" }, (peer, info) => {
+    let visit;
+    peer.on("error", () => {});
+    peer.on("authentication", (a) => {
+      if (a.method !== "password") return a.reject(["password"]);
+      record.add({ kind: "login-tried", from: info.ip, user: a.username, password: a.password });
+      return PASSWORDS.has(a.password) ? a.accept() : a.reject(["password"]);
+    });
+    const begin = () => (visit ??= (async () => {
+      const attacker = next++, from = performance.now(), { machine, guard } = await take();
+      const v = new Visit({ cluster, record, say, attacker, machine, guard });
+      visits.add(v);
+      const ms = Math.round(performance.now() - from);
+      record.add({ kind: "arrived", attacker, from: info.ip, machine: machine.id, ms });
+      say(`attacker ${attacker}: in from ${info.ip}, given a private copy in ${ms} ms`);
+      v.save("logged in");
+      return v;
+    })());
+    peer.on("ready", () => peer.on("session", (accept) => {
+      const session = accept();
+      let size = { columns: 80, rows: 24 }, shell;
+      session.on("pty", (ok, _no, i) => { size = { columns: i.cols || 80, rows: i.rows || 24 }; ok?.(); });
+      session.on("window-change", (ok, _no, i) => { size = { columns: i.cols || 80, rows: i.rows || 24 }; shell?.resize(size).catch(() => {}); ok?.(); });
+      session.on("shell", async (ok) => {
+        const stream = ok();
+        try {
+          const v = await begin(), typed = new Typed();
+          await v.settled(); // the first save is of an untouched copy
+          record.add({ kind: "size", attacker: v.attacker, ...size });
+          shell = await cluster.shell(v.machine, size);
+          stream.on("data", (b) => { shell.write(b).catch(() => {}); for (const c of typed.take(b)) v.ran(c); });
+          stream.on("close", () => shell.close().catch(() => {}));
+          for await (const b of shell.output) { v.wrote(); record.add({ kind: "screen", attacker: v.attacker, data: Buffer.from(b).toString("base64") }); stream.write(b); }
+        } catch (e) { say(`a visit broke: ${e.message}`); }
+        stream.exit?.(0); stream.end();
+      });
+      session.on("exec", async (ok, _no, i) => {
+        const stream = ok();
+        try { const v = await begin(); await v.settled(); const r = await cluster.run(v.machine, ["bash", "-c", i.command]); stream.write(r.out); stream.stderr.write(r.err); await v.ran(i.command); stream.exit(r.code); }
+        catch (e) { say(`a visit broke: ${e.message}`); stream.exit(1); }
+        stream.end();
+      });
+    }));
+    peer.on("close", async () => { const v = await visit?.catch(() => {}); if (!v) return; v.over = true; await v.settled(); record.add({ kind: "left", attacker: v.attacker }); say(`attacker ${v.attacker}: left; the saves are kept`); await cluster.remove(v.machine, v.guard).catch((e) => say(`attacker ${v.attacker}: copy not removed: ${e.message}`)); visits.delete(v); });
+  });
+  await new Promise((ok, no) => server.once("error", no).listen(port, address, ok));
+  return { port: server.address().port, async close() { closing = true; server.close(); await filling; for (const v of visits) await v.settled(); for (const g of [...pool, ...visits]) await g.guard?.off(); } };
+}

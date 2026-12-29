@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rewind</title>
+<!--style-->
+<header>
+  <h1>Rewind</h1>
+  <p id="status" role="status">Connecting…</p>
+  <button id="report" type="button" hidden>Download report</button>
+</header>
+<main hidden>
+  <nav aria-label="Attackers"><h2>Attackers</h2><ol id="attackers"></ol></nav>
+  <section class="case">
+    <div class="tape" id="tape" role="slider" tabindex="0" aria-label="Moments in this attack" aria-valuemin="1"><div class="ticks" id="ticks"></div><div class="head" id="head"></div></div>
+    <div class="bench">
+      <div class="steps"><ol id="steps" aria-label="What the attacker did"></ol><h2 id="ifs-title" hidden>What if?</h2><ol id="ifs"></ol></div>
+      <article class="view" id="view">
+        <div class="bar"><div><p class="mode" id="mode"></p><p class="after" id="after"></p></div><div class="acts"><button id="if" type="button">What if?</button><button id="act" type="button"></button></div></div>
+        <form class="ask" id="ask" hidden>
+          <label for="command">Run this in two copies of this moment, one with no internet and one with a pretend internet</label>
+          <div><textarea id="command" rows="2" spellcheck="false" maxlength="4000"></textarea><button id="run">Run in both</button></div>
+        </form>
+        <div class="glass" id="glass"></div>
+        <div class="both" id="both" hidden></div>
+        <p class="note" id="note"></p>
+      </article>
+    </div>
+  </section>
+</main>
+<section class="empty" id="empty" hidden>
+  <h2>No one has broken in yet</h2>
+  <p>The trap is set. Be the attacker yourself: run this on the server and use the password <b>admin</b>.</p>
+  <pre>ssh -p 2222 root@127.0.0.1</pre>
+</section>
+<!--script-->
+</html>

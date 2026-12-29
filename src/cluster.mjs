@@ -1,0 +1,113 @@
+// Everything Rewind asks of virtax: the fake server, a private copy per attacker, saves, and rewinding.
+import { connect } from "virtax";
+import { Guard, checkpoints } from "./guard.mjs";
+
+const TAG = "rewind";
+const IMAGE = process.env.REWIND_IMAGE ?? "mirror.gcr.io/library/python:3.13-slim";
+export const HOSTNAME = "pay-prod-01"; // what an attacker sees; copies keep it, so no name gives the trap away
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export const text = (bytes) => new TextDecoder().decode(bytes);
+
+/** A save holds a machine still for some milliseconds and virtax refuses other work until it goes on: ask again. */
+export async function soon(ask, limit = 15000) {
+  for (const from = performance.now(); ; await sleep(5)) {
+    try { return await ask(); } catch (e) { if (e.failure?.phase !== "paused" || performance.now() - from > limit) throw e; }
+  }
+}
+
+// All of it is invented. No real password, key or person.
+const DRESS = `set -e
+echo ${HOSTNAME} > /etc/hostname; hostname ${HOSTNAME} 2>/dev/null || true
+mkdir -p /srv/payments/config /var/backups /root/.ssh
+cat > /srv/payments/config/.env <<'X'
+APP_ENV=production
+DB_HOST=10.0.4.12
+DB_USER=payments
+DB_PASSWORD=not-a-real-password
+X
+printf 'id,name,email,balance\\n1,Ada Example,ada@example.com,120000\\n2,Bola Example,bola@example.com,87500\\n' > /srv/payments/customers.csv
+cp /srv/payments/customers.csv /var/backups/customers-2026-12-27.csv
+printf 'Payments server. Authorised staff only.\\n' > /etc/motd
+cat > /root/.bashrc <<'X'
+PS1='root@${HOSTNAME}:\\w# '
+export HISTFILE=/root/.bash_history TERM=xterm
+X`;
+
+export class Cluster {
+  static async open() { return new Cluster(await connect()); }
+  constructor(client) { this.client = client; this.guarded = process.env.REWIND_GUARD !== "off"; }
+
+  async #machine(role, from, labels = {}) {
+    const { client } = this, all = { app: TAG, role, ...labels };
+    // Its own network, so no copy reaches another; nothing may leave.
+    const network = await client.network.create({ name: `${TAG}-net`, labels: all });
+    const made = await client.machine.create({
+      name: HOSTNAME, labels: all, from,
+      // args is given too: without it virtax adds the image's own argument to our command.
+      ...(from.point ? {} : { command: ["sleep"], args: ["infinity"] }),
+      devices: [client.machine.device.net({ name: "main", network, egress: false })],
+    });
+    return client.machine.until(made, "running");
+  }
+
+  /** The dressed-up fake server, saved: every attacker's copy starts from this save. */
+  async start() {
+    const kept = (await this.client.point.list()).find((p) => p.labels?.app === TAG && p.labels.role === "start");
+    if (kept) return kept;
+    const golden = await this.#machine("golden", await this.client.image.oci(IMAGE));
+    const r = await this.run(golden, ["sh", "-c", DRESS]);
+    if (r.code !== 0) throw new Error(`the fake server could not be dressed: ${r.err}`);
+    const point = await this.client.machine.capture(golden, { name: `${TAG}-start`, labels: { app: TAG, role: "start" } }, { wait: true });
+    await this.remove(golden); // the save lives on without it
+    return point;
+  }
+
+  #turn = Promise.resolve();
+  /** A new machine that goes on from a save, its memory, programs and files as they were, with the guard in front
+   *  of it: { machine, guard }. A copy that cannot be guarded is removed, never handed out. */
+  async copy(point, role, labels) {
+    const from = await this.client.image.point(point);
+    // One at a time, so that the one checkpoint that appears is this machine's.
+    const mine = this.#turn.then(async () => {
+      const before = this.guarded ? checkpoints() : undefined, machine = await this.#machine(role, from, labels);
+      if (!this.guarded) return { machine };
+      try {
+        const now = [...checkpoints()].filter((c) => !before.has(c));
+        if (now.length !== 1) throw new Error(`expected one new network checkpoint, found ${now.length}`);
+        return { machine, guard: await Guard.on(now[0]) };
+      } catch (e) { await this.remove(machine); throw e; }
+    });
+    this.#turn = mine.catch(() => {});
+    return mine;
+  }
+
+  async save(machine, labels) {
+    return soon(() => this.client.machine.capture(machine, { name: `${TAG}-${labels.attacker}-${labels.moment}`, labels: { app: TAG, role: "moment", ...labels } }, { wait: true }));
+  }
+
+  async run(machine, command, options = {}) {
+    const r = await soon(() => this.client.machine.exec(machine, command, { timeout: 60, ...options }));
+    return { code: r.code, out: text(r.output), err: text(r.errors) };
+  }
+  /** Starts a program that goes on by itself, and gives what it writes. */
+  launch(machine, command) { return soon(() => this.client.machine.spawn(machine, command)); }
+  shell(machine, terminal) { return soon(() => this.client.machine.connect(machine, { shell: "/bin/bash", user: "root", terminal })); }
+  point(id) { return this.client.point.get(id); }
+
+  async remove(machine, guard) {
+    await guard?.off();
+    await this.client.machine.stop(machine, { force: true, wait: true }).catch(() => {});
+    await this.client.machine.remove(machine, { disks: "all" });
+  }
+
+  /** Removes all Rewind made and nothing else: it goes by the label, never by name. */
+  async clean({ saves = false } = {}) {
+    const ours = (x) => x.labels?.app === TAG, left = [];
+    const each = async (list, f) => { for (const x of list.filter(ours)) await f(x).catch((e) => left.push(`${x.name}: ${e.message}`)); };
+    await each(await this.client.machine.list(), (m) => this.remove(m));
+    if (saves) await each(await this.client.point.list(), (p) => this.client.point.remove(p));
+    await each(await this.client.network.list(), (n) => this.client.network.remove(n));
+    return left;
+  }
+  close() { return this.client.close(); }
+}

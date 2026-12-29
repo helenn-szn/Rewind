@@ -1,0 +1,70 @@
+#!/usr/bin/env node
+// rewind up | bench [copies] | list | open <attacker> <moment> | clean [--saves]
+import { readFileSync } from "node:fs";
+import { hostname, release } from "node:os";
+import { Cluster } from "./cluster.mjs";
+import { Record } from "./record.mjs";
+import { openDoor } from "./receptionist.mjs";
+import { openScreen } from "./web.mjs";
+const directory = process.env.REWIND_DATA ?? "data", [what, ...rest] = process.argv.slice(2);
+const record = new Record(directory);
+
+async function up() {
+  const cluster = await Cluster.open();
+  for (const l of await cluster.clean()) console.log(`left over: ${l}`);
+  console.log("Preparing the fake server...");
+  const door = await openDoor({ cluster, record, directory, start: await cluster.start(), port: Number(process.env.REWIND_PORT ?? 2222) });
+  const screen = await openScreen({ cluster, record, port: Number(process.env.REWIND_SCREEN ?? 7700) });
+  console.log(`The trap is set, on this server only${cluster.guarded ? ", with the guard on every copy" : ". THE GUARD IS OFF (REWIND_GUARD=off)"}.
+
+Be the attacker, on this server:  ssh -p ${door.port} root@127.0.0.1   (password: admin)
+See the screen, from your laptop:  ssh -N -o ServerAliveInterval=10 -o ExitOnForwardFailure=yes -L ${screen.port}:127.0.0.1:${screen.port} ${release().includes("boxd") ? `${hostname()}.boxd` : "<this server>"}
+                   and then open:  ${screen.link}
+The link carries the key: keep it to yourself. Stop the trap with Ctrl+C.
+`);
+  await new Promise((r) => process.once("SIGINT", r));
+  console.log("\nClosing the trap; the saves stay."); await screen.close(); await door.close(); await cluster.clean(); await cluster.close(); process.exit(0);
+}
+function list() {
+  const moments = record.moments();
+  if (!moments.length) return console.log("Nothing saved yet.");
+  let last; for (const m of moments) { if (m.attacker !== last) console.log(`\nAttacker ${(last = m.attacker)}`); console.log(`  moment ${String(m.moment).padStart(2)}  ${m.at.slice(11, 19)}  ${m.why}`); }
+  console.log(`\nOpen one:  ./rewind open <attacker> <moment>`);
+}
+async function open(attacker, moment) {
+  const m = record.moment(Number(attacker), Number(moment));
+  if (!m) throw new Error("no such moment; see ./rewind list");
+  const cluster = await Cluster.open(), from = performance.now();
+  const { machine, guard } = await cluster.copy(await cluster.point(m.point), "rewind", { attacker: String(m.attacker), moment: String(m.moment) });
+  console.log(`This is attacker ${m.attacker}'s computer just after: ${m.why}\n(rewound in ${Math.round(performance.now() - from)} ms; a copy, so nothing here changes the evidence. Type exit to leave.)\n`);
+  const { stdin, stdout } = process, shell = await cluster.shell(machine, { columns: stdout.columns ?? 80, rows: stdout.rows ?? 24 });
+  stdin.setRawMode?.(true); stdin.on("data", (b) => shell.write(b).catch(() => {}));
+  stdout.on("resize", () => shell.resize({ columns: stdout.columns, rows: stdout.rows }).catch(() => {}));
+  for await (const b of shell.output) stdout.write(b);
+  stdin.setRawMode?.(false); stdin.pause(); await cluster.remove(machine, guard); await cluster.close(); process.exit(0);
+}
+async function clean() { const c = await Cluster.open(); const left = await c.clean({ saves: rest.includes("--saves") }); console.log(left.length ? left.join("\n") : "Clean."); await c.close(); }
+/** How fast, and how many at once: real copies, guarded, all inside at the same time. */
+async function bench(asked) {
+  const n = Math.min(100, Math.max(1, Number(asked) || 20)), cluster = await Cluster.open(), start = await cluster.start(), all = [];
+  const free = () => Number(/MemAvailable:\s+(\d+)/.exec(readFileSync("/proc/meminfo", "utf8"))[1]) / 1024;
+  const timed = async (f) => { const t = performance.now(); await f(); return performance.now() - t; };
+  const tell = (what, ms) => { const s = ms.toSorted((a, b) => a - b), at = (q) => Math.round(s[Math.min(s.length - 1, Math.floor(q * s.length))]); console.log(`${what.padEnd(46)} median ${at(0.5)} ms, 95th percentile ${at(0.95)} ms, slowest ${Math.round(s.at(-1))} ms`); };
+  const before = free(); let ok = 0;
+  try {
+    const made = []; for (let i = 0; i < n; i++) made.push(await timed(async () => all.push(await cluster.copy(start, "bench"))));
+    tell(`${n} private copies, each with its guard`, made);
+    await Promise.all(all.map(async (c, i) => { await cluster.run(c.machine, ["sh", "-c", `echo ${i} > /root/mine`]); }));
+    console.log(`${"memory all of them took".padEnd(46)} ${Math.round(before - free())} MiB, ${Math.round((before - free()) / n)} MiB each (each machine has 1024 MiB)`);
+    const points = [], saved = []; for (const [i, c] of all.entries()) saved.push(await timed(async () => points.push(await cluster.save(c.machine, { attacker: "bench", moment: String(i) }))));
+    tell("saving one, with all the others running", saved);
+    const back = []; for (const [i, p] of points.slice(0, 10).entries()) back.push(await timed(async () => { const c = await cluster.copy(p, "bench"); all.push(c); const r = await cluster.run(c.machine, ["cat", "/root/mine"]); if (r.out.trim() === String(i)) ok++; }));
+    tell("rewinding, up to a first answer from inside", back);
+    console.log(`${"rewound copies that held their own data".padEnd(46)} ${ok} of ${back.length}`);
+    for (const p of points) await cluster.client.point.remove(p).catch(() => {});
+  } finally { for (const c of all) await cluster.remove(c.machine, c.guard).catch((e) => console.log(e.message)); await cluster.clean(); await cluster.close(); }
+  process.exit(0);
+}
+const commands = { up, bench: () => bench(rest[0]), list, open: () => open(...rest), clean };
+if (!commands[what]) { console.log("usage: ./rewind up | bench [copies] | list | open <attacker> <moment> | clean [--saves]"); process.exit(2); }
+try { await commands[what](); } catch (e) { console.error(e.message, e.failure ? JSON.stringify(e.failure) : ""); process.exit(1); }

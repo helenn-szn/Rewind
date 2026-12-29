@@ -1,0 +1,185 @@
+const { Terminal } = globalThis, { FitAddon } = globalThis.FitAddon;
+
+// One connection carries everything: what happens, questions and their answers, and an open computer.
+let ws, number = 0; const waiting = new Map(), packed = new TextEncoder();
+const send = (o) => ws?.readyState === 1 && (ws.send(o instanceof Uint8Array ? o : JSON.stringify(o)), true);
+function ask(what, more, seconds) {
+  return new Promise((ok, no) => {
+    const id = ++number, late = setTimeout(() => { waiting.delete(id); no(new Error("The trap did not answer in time.")); }, seconds * 1000);
+    waiting.set(id, { ok: (v) => { clearTimeout(late); ok(v); }, no: (e) => { clearTimeout(late); no(e); } });
+    if (!send({ ask: what, id, ...more })) { waiting.delete(id); clearTimeout(late); no(new Error("There is no contact with the trap.")); }
+  });
+}
+const $ = (id) => document.getElementById(id);
+// Every word an attacker typed goes in as text, never as markup.
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const clock = (at) => new Date(at).toLocaleTimeString("en-GB");
+const count = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+const reach = (t) => t.name ? `Looked up ${t.name}. Stopped.` : `Tried to reach ${t.to}${t.port ? ` on port ${t.port}` : ""}. Stopped.`;
+
+let attackers = new Map(), chosen, moment, follow = true, ready = false, live, asking, result;
+const theme = { background: "#0f1a19", foreground: "#d5e5df", cursor: "#ffd38a", selectionBackground: "#35534d" };
+let term, fit;
+function clear() { term?.dispose(); term = fit = undefined; $("glass").replaceChildren(); }
+function glass(size, input) {
+  clear();
+  term = new Terminal({ fontFamily: "Mono, monospace", fontSize: 14, lineHeight: 1.25, theme, disableStdin: !input, cursorBlink: input, cursorInactiveStyle: input ? "outline" : "none", ...(size ? { cols: size.columns, rows: size.rows } : {}) });
+  term.open($("glass")); fit = undefined;
+  if (input) { fit = new FitAddon(); term.loadAddon(fit); fit.fit(); term.focus(); }
+  return term;
+}
+
+function take(e) {
+  if (e.kind === "arrived") attackers.set(e.attacker, { id: e.attacker, at: e.at, inside: true, moments: [], items: [], ifs: [], tried: 0 });
+  const a = attackers.get(e.attacker); if (!a) return;
+  if (e.kind === "saved") { a.moments.push(e); a.items.push(e); if (chosen === a.id && follow && !live) moment = e.moment; }
+  if (e.kind === "tried") { a.tried++; a.items.push(e); }
+  if (e.kind === "what-if") a.ifs.push(e);
+  if (e.kind === "left") a.inside = false;
+}
+function draw() {
+  if (!ready) return;
+  const all = [...attackers.values()], inside = all.filter((a) => a.inside).length;
+  $("status").textContent = `The trap is set. ${inside ? count(inside, "attacker") + " inside now." : "No one is inside."}`;
+  $("empty").hidden = all.length > 0; document.querySelector("main").hidden = !all.length;
+  if (!all.length) return;
+  if (!attackers.has(chosen)) { chosen = all.at(-1).id; moment = all.at(-1).moments.at(-1)?.moment; follow = true; }
+  $("attackers").replaceChildren(...all.reverse().map((a) => {
+    const b = el("button", { type: "button", onclick: () => pick(a.id) }, el("b", { textContent: `Attacker ${a.id}` }), el("span", { textContent: `${clock(a.at)}, ${count(a.moments.length, "moment")}` }));
+    if (a.inside) b.append(el("span", { className: "inside", textContent: "Inside now" }));
+    if (a.tried) b.append(el("span", { className: "bad", textContent: `${count(a.tried, "attempt")} stopped` }));
+    const li = el("li", {}, b); li.setAttribute("aria-current", a.id === chosen); return li;
+  }));
+  const a = attackers.get(chosen), n = a.items.length, left = (i) => (n < 2 ? 0 : (i / (n - 1)) * 100);
+  $("ticks").replaceChildren(...a.items.map((e, i) => { const t = el("i", { className: `tick ${e.kind}`, title: e.kind === "saved" ? e.why : reach(e) }); t.style.left = left(i) + "%"; return t; }));
+  const at = a.items.findIndex((e) => e.kind === "saved" && e.moment === moment);
+  $("head").hidden = at < 0; $("head").style.left = `calc(22px + (100% - 44px) * ${left(Math.max(0, at)) / 100})`;
+  const m = a.moments.find((x) => x.moment === moment), tape = $("tape");
+  tape.setAttribute("aria-valuemax", a.moments.length); tape.setAttribute("aria-valuenow", moment ?? 1); tape.setAttribute("aria-valuetext", m ? `${clock(m.at)}, after ${m.why}` : "");
+  $("steps").replaceChildren(...a.items.map((e) => {
+    if (e.kind === "tried") return el("li", { className: "tried" }, el("span", { className: "t", textContent: clock(e.at) }), el("p", { textContent: reach(e) }));
+    const li = el("li", {}, el("button", { type: "button", onclick: () => go(e.moment) }, el("time", { textContent: clock(e.at) }), el("code", { textContent: e.moment === 1 ? "logged in" : e.why })));
+    li.setAttribute("aria-current", e.moment === moment && !result); return li;
+  }));
+  $("ifs-title").hidden = !a.ifs.length;
+  $("ifs").replaceChildren(...a.ifs.map((e) => { const li = el("li", {}, el("button", { type: "button", onclick: () => { shut(); moment = e.moment; follow = false; result = e; asking = true; draw(); } }, el("time", { textContent: clock(e.at) }), el("code", { textContent: e.command }))); li.setAttribute("aria-current", result === e); return li; }));
+  $("report").hidden = false;
+  $("steps").querySelector("[aria-current=true]")?.scrollIntoView({ block: "nearest" });
+  preview();
+}
+
+let previewed;
+async function preview() {
+  const m = attackers.get(chosen)?.moments.find((x) => x.moment === moment);
+  if (live) return;
+  $("act").disabled = !m; $("if").disabled = !m; $("act").textContent = "Open this computer"; $("if").textContent = asking ? "Back to the recording" : "What if?"; $("view").classList.remove("live");
+  $("ask").hidden = !asking; $("both").hidden = !asking; $("glass").hidden = Boolean(asking);
+  const key = m && `${chosen}/${moment}/${asking ? "if" : "screen"}`; if (key && previewed === key && !asking) return; previewed = key;
+  // Whatever was on the glass belongs to another moment: it goes before anything else happens.
+  clear();
+  if (!m) { $("mode").textContent = "Waiting for the first save"; $("after").textContent = ""; return note(""); }
+  $("after").textContent = m.moment === 1 ? "just after logging in" : `just after: ${m.why}`;
+  if (asking) { $("mode").textContent = `What if, from ${clock(m.at)}`; return compare(); }
+  $("mode").textContent = "Recording of the attacker's screen"; note("Loading the recording…");
+  try {
+    const s = await ask("screen", { attacker: chosen, moment }, 15); if (previewed !== key || live) return;
+    glass(s, false).write(Uint8Array.from(atob(s.data), (c) => c.charCodeAt(0)));
+    note("Open this computer to get the real machine back as it was then, with its memory, programs and files.");
+  } catch { if (previewed === key && !live) { previewed = undefined; note("The recording did not arrive. Click the step again to retry.", true); } }
+}
+let running = false;
+function compare() {
+  $("run").disabled = running; $("run").textContent = running ? "Running…" : "Run in both";
+  if (result) $("command").value = result.command;
+  $("both").replaceChildren(...(result ? [side(result.without), side(result.withit)] : []));
+  if (!running) note(result ? "Both copies are gone. This result is kept, and is in the report." : "The pretend internet answers every address. Nothing sent to it leaves the copy.");
+}
+const part = (title, all, hot) => (all.length ? [el("div", { className: hot ? "hot" : "" }, el("h4", { textContent: title }), el("ul", {}, ...all.map((x) => el("li", { textContent: x }))))] : []);
+function side(r) {
+  const plain = r.output.replace(/\x1b(\[[0-9;?]*[ -/]*[@-~]|.)/g, "");
+  return el("section", {}, el("h3", { textContent: r.online ? "With a pretend internet" : "With no internet" }), el("pre", { textContent: plain.trimEnd() || "(printed nothing)" }),
+    ...r.met.filter((e) => e.to).map((e) => el("div", { className: "hot" }, el("h4", { textContent: `Sent ${count(e.bytes, "byte")} to ${e.site || e.to}, port ${e.port}` }), el("pre", { textContent: e.data || "Encrypted, so not readable" }))),
+    ...part("Looked up", [...new Set(r.met.filter((e) => e.name).map((e) => e.name))], true), ...part("Tried to reach, and was stopped", r.tried.map((t) => t.name || `${t.to}${t.port ? `, port ${t.port}` : ""}`), true),
+    ...part("Files only this copy added", r.added, true), ...part("Files only this copy changed", r.changed, true), ...part("Files only this copy removed", r.removed, true), ...part("Left running", r.left), ...(r.rest?.length ? [el("details", {}, el("summary", { textContent: `${count(r.rest.length, "other file")}: the same in both copies, or Python's own cache` }), el("ul", {}, ...r.rest.map((x) => el("li", { textContent: x }))))] : []),
+    ...part("Ended", [r.late ? "Stopped by us: it ran too long" : `Code ${r.code}, after ${r.ms} ms`]));
+}
+$("if").onclick = () => { asking = !asking; result = undefined; previewed = undefined; if (live) shut(); draw(); if (asking) $("command").focus(); };
+$("ask").onsubmit = async (e) => {
+  e.preventDefault(); const command = $("command").value.trim(); if (!command || running) return;
+  const at = [chosen, moment]; running = true; result = undefined; compare(); note("Opening two copies and running it in both. This can take up to a minute.");
+  let said, bad;
+  try { said = await ask("what-if", { attacker: chosen, moment, command }, 120); } catch (e) { bad = e.message; }
+  running = false;
+  if (chosen !== at[0] || moment !== at[1] || !asking || live) return $("run").disabled = false;
+  if (said) { result = attackers.get(chosen).ifs.find((x) => x.at === said.at) ?? said; draw(); } else { compare(); note(`Could not compare: ${bad}`, true); }
+};
+const note = (t, bad = false) => { $("note").textContent = t; $("note").className = bad ? "note bad" : "note"; };
+
+function openComputer() {
+  asking = result = undefined; $("ask").hidden = $("both").hidden = true; $("glass").hidden = false; $("if").disabled = true;
+  const m = attackers.get(chosen).moments.find((x) => x.moment === moment), t = glass(undefined, true);
+  const mine = (live = { number: ++number });
+  $("act").disabled = true; $("act").textContent = "Rewinding…"; $("mode").textContent = `Rewinding to ${clock(m.at)}`; note("");
+  t.onData((d) => live === mine && send(packed.encode(d)));
+  t.onResize(({ cols, rows }) => live === mine && send({ resize: { columns: cols, rows } }));
+  mine.write = (b) => t.write(b);
+  mine.over = (why) => { if (live !== mine) return; live = undefined; previewed = undefined; draw(); if (why) note(`Could not open it: ${why}`, true); };
+  mine.hear = (s) => {
+    if (s.opened !== undefined) { $("view").classList.add("live"); $("mode").textContent = `Live computer, back at ${clock(m.at)}`; $("act").disabled = false; $("act").textContent = "Close this copy"; note(`Rewound in ${s.opened} ms. This is a copy: nothing you do here changes the evidence.`); t.focus(); }
+    if (s.tried) note(`This copy: ${reach(s.tried)}`, true);
+    if (s.failed || s.gone) mine.over(s.failed);
+  };
+  if (!send({ open: { attacker: chosen, moment, number: mine.number, columns: t.cols, rows: t.rows } })) mine.over("there is no contact with the trap");
+}
+function shut() { if (live) send({ shut: true }); live = undefined; previewed = undefined; }
+$("act").onclick = () => { if (live) { shut(); draw(); } else openComputer(); };
+function go(n) { if (n === moment && live) return; shut(); asking = result = undefined; moment = n; follow = n === attackers.get(chosen).moments.at(-1)?.moment; draw(); }
+function pick(id) { if (id === chosen) return; shut(); asking = result = undefined; chosen = id; moment = attackers.get(id).moments.at(-1)?.moment; follow = true; draw(); }
+
+// Drag the tape, or use the arrow keys on it.
+const tape = $("tape");
+function seek(x) {
+  const a = attackers.get(chosen), r = $("ticks").getBoundingClientRect(), i = Math.min(1, Math.max(0, (x - r.left) / r.width)) * (a.items.length - 1);
+  const near = a.items.map((e, k) => [e, Math.abs(k - i)]).filter(([e]) => e.kind === "saved").sort((p, q) => p[1] - q[1])[0];
+  if (near && near[0].moment !== moment) go(near[0].moment);
+}
+tape.onpointerdown = (e) => { tape.setPointerCapture(e.pointerId); seek(e.clientX); };
+tape.onpointermove = (e) => { if (tape.hasPointerCapture(e.pointerId)) seek(e.clientX); };
+tape.onkeydown = (e) => {
+  const all = attackers.get(chosen).moments.map((m) => m.moment), i = all.indexOf(moment);
+  const to = { ArrowLeft: all[i - 1], ArrowRight: all[i + 1], Home: all[0], End: all.at(-1) }[e.key];
+  if (to) { e.preventDefault(); go(to); }
+};
+addEventListener("resize", () => fit?.fit());
+
+$("report").onclick = async () => {
+  try {
+    const href = URL.createObjectURL(new Blob([await ask("report", { attacker: chosen }, 30)], { type: "text/html" }));
+    el("a", { href, download: `rewind-attacker-${chosen}.html` }).click(); setTimeout(() => URL.revokeObjectURL(href), 10000);
+  } catch (e) { note(`The report did not arrive: ${e.message}`, true); }
+};
+
+// The trap is heard from every 5 s. A tunnel that froze closes nothing, so silence is the only sign of it.
+function connect() {
+  const mine = (ws = new WebSocket(`ws://${location.host}/live`)); let last = Date.now(); ws.binaryType = "arraybuffer";
+  const quiet = setInterval(() => Date.now() - last > 16000 && lost(), 2000);
+  let ended = false;
+  const lost = () => {
+    if (ended) return; ended = true; clearInterval(quiet); mine.onmessage = null; mine.close();
+    $("status").textContent = "Lost contact with the trap. Trying again… If this stays, restart the tunnel.";
+    for (const w of waiting.values()) w.no(new Error("Contact with the trap was lost. If it finished, the result will be listed here once contact is back.")); waiting.clear();
+    live?.over("contact with the trap was lost"); setTimeout(connect, 2000);
+  };
+  mine.onclose = lost;
+  mine.onopen = () => { attackers = new Map(); ready = false; result = undefined; };
+  mine.onmessage = ({ data }) => {
+    last = Date.now();
+    if (typeof data !== "string") { if (live?.number === new DataView(data).getUint32(0)) live.write(new Uint8Array(data, 4)); return; }
+    const s = JSON.parse(data);
+    if (s.event) { take(s.event); draw(); }
+    else if (s.ready) { ready = true; draw(); }
+    else if (s.answer) { const w = waiting.get(s.answer); waiting.delete(s.answer); s.bad ? w?.no(new Error(s.bad)) : w?.ok(s.said); }
+    else if (s.copy && live?.number === s.copy) live.hear(s);
+  };
+}
+connect();

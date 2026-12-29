@@ -1,0 +1,99 @@
+# Rewind
+
+Go back to any moment of a hack.
+
+Rewind is a fake server that lets attackers in, gives each one a private copy, and saves that copy after every command. The security team can then go back to any moment, open **the attacker's real computer as it was**, and ask "what if?".
+
+Built for the virtax holiday hackathon. It runs on [virtax](https://github.com/boxd-sh/virtax) and could not work without forks of running machines.
+
+## What it does
+
+1. **An attacker signs in** over SSH with a weak password and lands on `pay-prod-01`, a made-up payments server.
+2. **They get their own machine**, forked from a running one. They share nothing with any other attacker.
+3. **An eBPF guard on the host** stops everything their machine sends, and tells what it was: names looked up, addresses, ports.
+4. **After every command the whole machine is captured**, with its memory, programs and disk.
+5. **The timeline** plays back what the attacker saw. *Open this computer* forks that moment into a live machine with a terminal.
+6. **What if?** forks one moment twice and runs the same command in both: once with no internet, once with a pretend internet that answers every address from inside the copy. Then it compares.
+
+Why the last one matters: in our demo the attacker leaves `updater.py`. Offline it prints `Already up to date.` and does nothing. Given a pretend internet it prints `Update complete.`, and the comparison shows it sent the customer list out.
+
+## Run it
+
+You need a Linux server with virtax 0.1.25 on it (x86-64, `/dev/kvm`, kernel 6.17 or later), Node.js 22 or later, and `sudo` without a password.
+
+```sh
+sudo apt install clang gcc libbpf-dev libelf-dev zlib1g-dev linux-tools-generic
+export VIRTAX_API=<your control node> VIRTAX_API_KEY=<your key>
+./rewind up
+```
+
+`rewind up` builds the guard, prepares the fake server, and prints three things: how to be the attacker, how to reach the screen from your laptop, and the screen's link. If you keep the two variables in `~/virtax-env`, `rewind` reads them from there.
+
+On a boxd machine, first run `sudo apt install linux-headers-$(uname -r)`, or virtax cannot build its kernel module.
+
+### Try the demo
+
+As the attacker (`ssh -p 2222 root@127.0.0.1`, password `admin`), paste the program in [`demo/updater.py`](demo/updater.py) into `/tmp/updater.py`. On the screen, pick that step, press *What if?*, and run `python3 /tmp/updater.py`. The program is harmless and only knows made-up addresses.
+
+| Command | |
+| --- | --- |
+| `./rewind up` | Set the trap |
+| `./rewind list` | List the saved moments |
+| `./rewind open 1 3` | Open attacker 1's computer at moment 3, in this terminal |
+| `./rewind bench 20` | Measure it with 20 guarded copies at once |
+| `./rewind clean --saves` | Remove every machine and save Rewind made |
+
+## Measured
+
+On one boxd machine (16 vCPU, 32 GB, itself a virtual machine), virtax 0.1.25, 28 and 29 December 2026:
+
+| | |
+| --- | --- |
+| A private copy, forked and running | 76 to 96 ms |
+| Saving a running machine | 43 to 97 ms |
+| Longest silence a program inside noticed during a save | 60 to 83 ms, against 61 ms with no save |
+| Going back to an old moment, ready to use | 104 to 149 ms |
+
+
+
+## How it is built
+
+| | |
+| --- | --- |
+| [`src/cluster.mjs`](src/cluster.mjs) | All that is asked of virtax: fork, capture, separate networks, clean-up |
+| [`src/receptionist.mjs`](src/receptionist.mjs) | The SSH front door. It turns keystrokes into commands and saves after each |
+| [`guard/`](guard) | The eBPF program and its loader |
+| [`src/web.mjs`](src/web.mjs), [`web/`](web) | The timeline, over one WebSocket |
+| [`src/whatif.mjs`](src/whatif.mjs), [`inside/`](inside) | The two copies, the pretend internet and the comparison |
+| [`src/report.mjs`](src/report.mjs) | A report that stands alone and runs no script |
+
+Some choices worth knowing:
+
+- **The guard goes ahead of virtax's own program.** Both are tcx programs on the machine's tap. virtax puts its own last, so ours attaches first with `BPF_F_BEFORE` and needs no change to virtax. If a copy cannot be guarded it is destroyed, never handed out.
+- **virtax blocks too.** Every machine has a network of its own and `egress: false`, so the guard is a second lock and the one that keeps the record.
+- **The attacker's terminal does not use the network.** It goes through virtax's channel into the machine, so all packets can be stopped while the attacker stays connected.
+- **The pretend internet never leaves the copy.** Local routes make every address lead back to the machine itself. The kernel takes the narrowest route, so each route the machine already has gets a local twin.
+- **A comparison drops nothing.** Files only one copy touched come first. The rest are counted and can be opened.
+
+## What it does not do
+
+- It is a prototype. We have only attacked it ourselves, and the front door listens on `127.0.0.1` on purpose. Do not put it on the internet.
+- virtax keeps up to 64 memory layers for a machine and merges old ones in the background. A very fast run of commands could outrun it. A save that fails is reported and recorded, not hidden.
+- A careful attacker may notice they are in a virtual machine.
+- The files and programs listed under *What if?* are read inside the copy, so an attacker who prepared for that could mislead them. The commands, saves and stopped traffic are recorded outside.
+- The pretend internet answers common TCP ports and DNS. It can name the site a TLS connection asks for, but cannot read it.
+
+## Tests
+
+```sh
+npm test                    # needs no server: real SSH against virtax's pretend control plane
+test/server/run.sh          # on a virtax server: the four tests that decided whether this could be built
+```
+
+## What came before
+
+Giving a suspicious visitor their own microVM copy has been studied at the University of Essex. [Timescope](https://eudl.eu/doi/10.1007/978-3-642-31909-9_12) (Srinivasan and Jiang, 2012) replayed attacks on a honeypot, and its authors named going live from a past moment, and "what-if" changes, as future work. Rewind does both, on forks of running machines.
+
+## New for this hackathon
+
+All of the code here was written during the hackathon, from 28 December 2026. It uses these packages: `virtax`, `ssh2`, `ws`, `xterm.js`, IBM Plex (fonts) and `libbpf`.

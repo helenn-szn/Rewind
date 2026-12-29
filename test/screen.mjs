@@ -1,0 +1,24 @@
+// Shows the screen with a pretend virtax and real SSH visits, for looking at and for a browser test.
+import { spawn } from "node:child_process"; import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
+import ssh2 from "ssh2"; import { control } from "virtax/testing";
+import { Cluster, sleep } from "../src/cluster.mjs"; import { Record } from "../src/record.mjs"; import { openDoor } from "../src/receptionist.mjs"; import { openScreen } from "../src/web.mjs";
+process.env.VIRTAX_API = "api.virtax.example"; process.env.VIRTAX_API_KEY = "k"; process.env.REWIND_GUARD = "off";
+await control({ exec: () => ({ output: "", code: 0 }) });
+const directory = mkdtempSync(join(tmpdir(), "rt-")), cluster = await Cluster.open(), record = new Record(directory);
+cluster.shell = async () => { const p = spawn("script", ["-qfc", "env PS1='root@pay-prod-01:~# ' bash --norc -i", "/dev/null"], { cwd: directory }); return { output: p.stdout, write: async (b) => void p.stdin.write(b), resize: async () => {}, close: async () => void p.kill("SIGKILL") }; };
+// "What if?" runs its two inside programs on this computer, each time in an empty network of its own.
+const LO = "import fcntl,socket,struct\ns=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); fcntl.ioctl(s,0x8914,struct.pack('16sh',b'lo',0x41))";
+const holders = new Map(), nets = (m) => { if (!holders.has(m.id)) holders.set(m.id, spawn("unshare", ["-n", "sleep", "600"])); return ["nsenter", ["-t", String(holders.get(m.id).pid), "-n"]]; };
+const realRun = cluster.run.bind(cluster);
+cluster.launch = async (m, c) => { const [n, a] = nets(m); await sleep(200); spawn(n, [...a, "python3", "-c", LO]); await sleep(200); const p = spawn(n, [...a, ...c]); return { output: p.stdout, exit: Promise.resolve({ code: 0 }) }; };
+cluster.run = async (m, c, o) => { if (!o?.input) return realRun(m, c, o); const [n, a] = nets(m); await sleep(200); const p = spawn(n, [...a, ...c]); p.stdin.end(o.input); let out = "", err = ""; p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (err += d)); return new Promise((r) => p.on("close", (code) => r({ code, out, err }))); };
+process.on("exit", () => holders.forEach((h) => h.kill()));
+const screen = await openScreen({ cluster, record, port: 7700 });
+console.log(screen.link);
+if (process.argv[2] !== "empty") {
+  const door = await openDoor({ cluster, record, directory, start: await cluster.start(), port: 0 });
+  const visit = (words, stay) => new Promise((ok) => { const c = new ssh2.Client(); c.on("ready", () => c.shell(async (_e, s) => { s.on("data", () => {}); await sleep(900); for (const w of words) { if (w.tried) { record.add({ kind: "tried", attacker: w.on, ...w.tried }); continue; } s.write(w + "\r"); await sleep(700); } if (!stay) c.end(); ok(); })).connect({ host: "127.0.0.1", port: door.port, username: "root", password: "admin" }); });
+  await visit(["echo id,name,balance > customers.csv", "cat customers.csv", "echo stolen > loot.txt", { on: 1, tried: { protocol: "udp", to: "10.64.0.1", port: 53, name: "evil.example" } }, { on: 1, tried: { protocol: "tcp", to: "203.0.113.9", port: 443, name: "" } }, "rm loot.txt", "ls loot.txt", "echo '<img src=x onerror=alert(1)>'"]);
+  await visit(["whoami", "uname -a"], true);
+}
+console.log("SHOWN");

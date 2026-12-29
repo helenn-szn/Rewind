@@ -1,0 +1,22 @@
+{
+  "name": "rewind",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-mono": "^6.0.1",
+    "@fontsource/ibm-plex-sans": "^6.0.1",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "ssh2": "^1.16.0",
+    "virtax": "0.1.25",
+    "ws": "^8.23.4"
+  },
+  "description": "A honeypot you can rewind, on virtax",
+  "scripts": {
+    "test": "node --test test/practice.test.mjs"
+  }
+}

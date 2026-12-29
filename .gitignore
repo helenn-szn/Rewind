@@ -1,0 +1,9 @@
+node_modules/
+data/
+guard/guard
+*.o
+*.skel.h
+__pycache__/
+direct.mjs
+test/server/guard
+test/server/result.*
