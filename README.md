@@ -91,20 +91,22 @@ flowchart LR
 6. An attacker hides a file by swapping `ls` for one that leaves it out. On their computer it is not listed. A clean machine must find it on the saved disk, with what it says, and mark it as hidden.
 7. Every machine, disk, network and save it made must be gone.
 
-On our boxd machine, 29 December 2026: **20 of 20 passed**. Three checks were added since.
+On our boxd machine, 29 December 2026: **23 of 23 passed**.
 
 | Check | What we saw |
 | --- | --- |
 | Five copies, all running at once | Same process, same secret in memory, same deleted file still open |
 | A change in one copy | In no other copy, and not in the save |
+| A save's disk, copied before and after its machine wrote on | The same: 4,949 files compared |
+| Five copies trying each other, 20 ways | None got through |
 | Two machines on one network (the control) | Reach each other |
 | A copy on its own network, virtax alone | Timed out. No internet, no name lookups |
-| The same with the guard | Nothing got out, and all 5 tries were told |
+| The same with the guard | Nothing got out, and all 9 tries were told |
 | Switching off during a save | The save was cut short and refused, and no half save was left. In a run before it, the save finished first and was whole |
-| 100 saves in a row | None refused. Median of the first ten 33 ms, of the last ten 64 ms, slowest 79 ms |
+| 100 saves in a row | None refused. Median of the first ten 32 ms, of the last ten 36 ms, slowest 65 ms |
 | Moments 1, 51 and 100, opened again | Each as it was |
-| A hidden file | Not listed on the attacker's computer. Found on the saved disk with its contents, and marked as hidden. 4,990 files compared, 5.9 s in all |
-| Left behind | Nothing: 18 machines, 104 saves, 17 networks and 124 disks made and removed |
+| A hidden file | Not listed on the attacker's computer. Found on the saved disk with its contents, and marked as hidden. 4,990 files compared, 6.0 s in all |
+| Left behind | Nothing: 19 machines, 105 saves, 18 networks and 131 disks made and removed |
 
 `npm test` runs the same checks against machines that are broken on purpose, to see them fail.
 
