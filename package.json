@@ -18,6 +18,7 @@
   },
   "description": "A honeypot you can rewind, on virtax",
   "scripts": {
+    "pretest": "gcc -Os -static -nostdlib -ffreestanding -fno-stack-protector -o inside/settle inside/settle.c",
     "test": "node --test test/practice.test.mjs"
   }
 }

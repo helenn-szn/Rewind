@@ -7,3 +7,5 @@ T="${BPFTOOL:-$(ls /usr/lib/linux-tools*/*/bpftool /usr/sbin/bpftool /usr/local/
 clang -O2 -g -Wall -target bpf -I/usr/include/$(uname -m)-linux-gnu -c guard.bpf.c -o guard.bpf.o
 "$T" gen skeleton guard.bpf.o name guard_bpf > guard.skel.h
 gcc -O2 -Wall -o guard guard.c -lbpf -lelf -lz
+# The small program that has a copy write out its disk: see inside/settle.c.
+gcc -Os -Wall -static -nostdlib -ffreestanding -fno-stack-protector -o ../inside/settle ../inside/settle.c

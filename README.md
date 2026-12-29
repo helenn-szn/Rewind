@@ -14,6 +14,7 @@ Built for the virtax holiday hackathon. It runs on [virtax](https://github.com/b
 4. **After every command the whole machine is captured**, with its memory, programs and disk.
 5. **The timeline** plays back what the attacker saw. *Open this computer* forks that moment into a live machine with a terminal.
 6. **What if?** forks one moment twice and runs the same command in both: once with no internet, once with a pretend internet that answers every address from inside the copy. Then it compares.
+7. **Check the disk** opens the saved disk on a clean machine and lists what the attacker added, changed or removed. It then asks the attacker's own computer about the same files. What that computer does not list is marked as hidden.
 
 Why the last one matters: in our demo the attacker leaves `updater.py`. Offline it prints `Already up to date.` and does nothing. Given a pretend internet it prints `Update complete.`, and the comparison shows it sent the customer list out.
 
@@ -27,7 +28,7 @@ export VIRTAX_API=<your control node> VIRTAX_API_KEY=<your key>
 ./rewind up
 ```
 
-`rewind up` builds the guard, prepares the fake server, and prints three things: how to be the attacker, how to reach the screen from your laptop, and the screen's link. If you keep the two variables in `~/virtax-env`, `rewind` reads them from there.
+`rewind up` builds the guard and a small helper, prepares the fake server, and prints three things: how to be the attacker, how to reach the screen from your laptop, and the screen's link. If you keep the two variables in `~/virtax-env`, `rewind` reads them from there.
 
 On a boxd machine, first run `sudo apt install linux-headers-$(uname -r)`, or virtax cannot build its kernel module.
 
@@ -87,9 +88,10 @@ flowchart LR
 3. Two machines on one network reach each other, which shows the test works. A copy on its own network reaches neither them nor the internet, first with virtax alone and then with the guard, which must also have told of every try.
 4. A machine is told to switch off while a save of it is under way. The save must be whole or not there.
 5. One machine is saved 100 times, past virtax's 64 layers, and an old, a middle and the newest save are opened again.
-6. Every machine, disk, network and save it made must be gone.
+6. An attacker hides a file by swapping `ls` for one that leaves it out. On their computer it is not listed. A clean machine must find it on the saved disk, with what it says, and mark it as hidden.
+7. Every machine, disk, network and save it made must be gone.
 
-On our boxd machine, 29 December 2026: **16 of 16 passed**.
+On our boxd machine, 29 December 2026, before check 6 was added: **16 of 16 passed**.
 
 | Check | What we saw |
 | --- | --- |
@@ -114,6 +116,7 @@ On our boxd machine, 29 December 2026: **16 of 16 passed**.
 | [`guard/`](guard) | The eBPF program and its loader |
 | [`src/web.mjs`](src/web.mjs), [`web/`](web) | The timeline, over one WebSocket |
 | [`src/whatif.mjs`](src/whatif.mjs), [`inside/`](inside) | The two copies, the pretend internet and the comparison |
+| [`src/disk.mjs`](src/disk.mjs), [`inside/disk.py`](inside/disk.py) | Reading a saved disk from outside |
 | [`src/report.mjs`](src/report.mjs) | A report that stands alone and runs no script |
 | [`src/prove.mjs`](src/prove.mjs) | The proof |
 
@@ -123,6 +126,7 @@ Some choices worth knowing:
 - **virtax blocks too.** Every machine has a network of its own and `egress: false`, so the guard is a second lock and the one that keeps the record.
 - **The attacker's terminal does not use the network.** It goes through virtax's channel into the machine, so all packets can be stopped while the attacker stays connected.
 - **The pretend internet never leaves the copy.** Local routes make every address lead back to the machine itself. The kernel takes the narrowest route, so each route the machine already has gets a local twin.
+- **A saved disk is not whole by itself.** What the kernel had not written yet is in the save's memory. So a copy of the save writes it out first, by a tiny static program that asks the kernel directly and uses none of the attacker's tools. Then virtax attaches that disk to a clean machine. The first save is never touched.
 - **A comparison drops nothing.** Files only one copy touched come first. The rest are counted and can be opened.
 
 ## What it does not do
@@ -131,7 +135,7 @@ Some choices worth knowing:
 - virtax keeps up to 64 memory layers for a machine. Past 32 it merges old ones in the background even while saves hold them. A very fast run of commands could outrun it. A save that fails is reported and recorded, not hidden.
 - virtax counts a copy's full 1 GiB when it decides what fits, though a copy takes far less. So our 32 GB server holds just under 30 copies at once, and one more is refused.
 - A careful attacker may notice they are in a virtual machine.
-- The files and programs listed under *What if?* are read inside the copy, so an attacker who prepared for that could mislead them. The commands, saves and stopped traffic are recorded outside.
+- The files and programs listed under *What if?* are read inside the copy, so an attacker who prepared for that could mislead them. *Check the disk* does not trust the copy's own tools, but an attacker who changed its kernel could still keep a file from being written out. It covers the disk only: `/tmp` and `/run` are in memory. The commands, saves and stopped traffic are recorded outside.
 - The pretend internet answers common TCP ports and DNS. It can name the site a TLS connection asks for, but cannot read it.
 
 ## Tests

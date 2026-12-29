@@ -13,6 +13,9 @@ const realRun = cluster.run.bind(cluster);
 cluster.launch = async (m, c) => { const [n, a] = nets(m); await sleep(200); spawn(n, [...a, "python3", "-c", LO]); await sleep(200); const p = spawn(n, [...a, ...c]); return { output: p.stdout, exit: Promise.resolve({ code: 0 }) }; };
 cluster.run = async (m, c, o) => { if (!o?.input) return realRun(m, c, o); const [n, a] = nets(m); await sleep(200); const p = spawn(n, [...a, ...c]); p.stdin.end(o.input); let out = "", err = ""; p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (err += d)); return new Promise((r) => p.on("close", (code) => r({ code, out, err }))); };
 process.on("exit", () => holders.forEach((h) => h.kill()));
+// "Check the disk" gets an answer of the kind a server gives.
+cluster.client.machine.fs.write = async () => {};
+const before = cluster.run; cluster.run = async (m, c, o) => c.length === 1 ? { code: 42, out: "" } : c[1] === "-I" ? (await sleep(800), { out: JSON.stringify({ files: 6312, more: 0, removed: ["/var/backups/customers-2026-12-27.csv"], added: [{ path: "/root/kept-secret.txt", size: 7, text: "stolen\n" }, { path: "/srv/payments/loot.txt", size: 88, text: "id,name,balance\n<img src=x onerror=alert(1)>\n" }], changed: [{ path: "/usr/bin/ls", size: 71, text: "#!/bin/sh\n/usr/bin/ls.real \"$@\" | grep -v kept-secret\n" }] }) }) : c.at(-1).includes("admit to having") ? { out: JSON.stringify(["/srv/payments/loot.txt", "/usr/bin/ls"]) } : before(m, c, o);
 const screen = await openScreen({ cluster, record, port: 7700 });
 console.log(screen.link);
 if (process.argv[2] !== "empty") {

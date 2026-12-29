@@ -10,11 +10,12 @@ import { gzipSync } from "node:zlib";
 import { WebSocketServer } from "ws";
 import { report } from "./report.mjs";
 import { whatIf } from "./whatif.mjs";
+import { checkDisk } from "./disk.mjs";
 
 const read = (p, as) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), as), M = "node_modules/";
 const MOST_OPEN = 6;
 const shown = ({ data, password, machine, point, ...e }) => e;
-const wanted = (e) => ["arrived", "command", "saved", "not-saved", "tried", "left", "what-if"].includes(e.kind);
+const wanted = (e) => ["arrived", "command", "saved", "not-saved", "tried", "left", "what-if", "disk"].includes(e.kind);
 
 function page(nonce) {
   const font = (f, w) => `data:font/woff2;base64,${read(`${M}@fontsource/ibm-plex-${f}/files/ibm-plex-${f}-latin-${w}-normal.woff2`, "base64")}`;
@@ -69,8 +70,14 @@ export async function openScreen({ cluster, record, port = 7700, say = console.l
   async function answer({ ask, attacker, moment, command }) {
     if (ask === "screen") { const s = record.screen(attacker, moment); if (!s) throw new Error("There is no such moment."); return { ...s.size, data: s.bytes.toString("base64") }; }
     if (ask === "report") { const r = report(record, attacker); if (!r) throw new Error("There is no such attacker."); return r; }
+    if (ask === "disk") {
+      if (asking) throw new Error("Another check is running. Wait for it to end.");
+      asking = true; say(`checking the disk of attacker ${attacker}, moment ${moment}`);
+      try { const r = await checkDisk({ cluster, record, attacker, moment }); say(`disk checked in ${(r.ms / 1000).toFixed(1)} s`); return shown(r); }
+      catch (e) { say(`the disk was not checked: ${e.message}`); throw e; } finally { asking = false; }
+    }
     if (ask !== "what-if") throw new Error("That is not a question.");
-    if (asking) throw new Error("One comparison is already running. Wait for it to end.");
+    if (asking) throw new Error("Another check is running. Wait for it to end.");
     asking = true; const from = performance.now();
     say(`what if? attacker ${attacker}, moment ${moment}: ${command}`);
     try { const r = await whatIf({ cluster, record, attacker, moment, command }); say(`what if? done in ${((performance.now() - from) / 1000).toFixed(1)} s`); return shown(r); }

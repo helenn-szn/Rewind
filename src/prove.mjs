@@ -3,10 +3,11 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkpoints } from "./guard.mjs";
 import { sleep } from "./cluster.mjs";
+import { look } from "./disk.mjs";
 const PROGRAM = readFileSync(new URL("../inside/prove.py", import.meta.url), "utf8");
 const middle = (a) => Math.round(a.toSorted((x, y) => x - y)[Math.floor(a.length / 2)]);
 
-export async function prove({ cluster, directory, copies = 5, saves = 100, say = console.log, patience = 20000 }) {
+export async function prove({ cluster, directory, copies = 5, saves = 100, say = console.log, patience = 20000, disk: read = look }) {
   const { client } = cluster, rows = [], ours = { machine: new Set(), point: new Set(), network: new Set(), disk: new Set() }, open = new Map(), points = [];
   const check = (what, ok, detail = "") => { rows.push({ what, ok: Boolean(ok), detail }); say(`  ${ok ? "PASS" : "FAIL"}  ${what}${detail ? `: ${detail}` : ""}`); return ok; };
   const clock = async (f) => { const t = performance.now(), r = await f(); return [r, performance.now() - t]; };
@@ -83,9 +84,19 @@ export async function prove({ cluster, directory, copies = 5, saves = 100, say =
     let right = 0; const picks = [...new Set([0, Math.floor(kept.length / 2), kept.length - 1])].map((i) => kept[i]).filter(Boolean);
     for (const [i, s] of picks) { const c = await copy(s); if ((await inside(c, "ask")).note === `step ${i}`) right++; await drop(c); }
     check("old, middle and newest open as they were", picks.length > 0 && right === picks.length, picks.map(([i]) => i).join(", "));
+
+    say("\n6. An attacker who hides a file, against the saved disk read from outside");
+    const liar = await copy(moment);
+    await sh(liar, `echo stolen > /root/kept-secret.txt; mv /usr/bin/ls /usr/bin/ls.real; printf '#!/bin/sh\\n/usr/bin/ls.real "$@" | grep -v -e kept-secret -e ls.real\\n' > /usr/bin/ls; chmod 755 /usr/bin/ls`);
+    const claims = await sh(liar, "ls -A /root"), lied = await save(liar); await drop(liar);
+    check("on the attacker's computer, the file is not listed", claims !== "" && !claims.includes("kept-secret"), claims.replace(/\n/g, " "));
+    const told = await read({ cluster, from: moment, to: lied, watch: (kind, id) => ours[kind].add(id) }), found = told.added.find((f) => f.path === "/root/kept-secret.txt");
+    check("a clean machine finds it on the saved disk, with what it says", found?.text === "stolen\n", `${told.files} files read, ${(told.ms / 1000).toFixed(1)} s in all`);
+    check("it is marked as hidden, and the changed ls is found too", told.hidden.includes("/root/kept-secret.txt") && told.changed.some((f) => f.path === "/usr/bin/ls"), told.unasked ?? `hidden: ${told.hidden.join(", ")}`);
+    check("nothing the attacker left alone is reported", !told.removed.includes("/srv/payments/customers.csv") && ![...told.added, ...told.changed].some((f) => f.path.startsWith("/srv/")));
   } catch (e) { check("all steps ran", false, e.message); }
 
-  say("\n6. What is left behind");
+  say("\n7. What is left behind");
   for (const c of [...open.values()]) await cluster.remove(c.machine, c.guard).catch((e) => say(`  ${e.message}`));
   for (const p of points) await client.point.remove(p).catch((e) => say(`  ${e.message}`));
   let left; for (const from = performance.now(); ; await sleep(250)) {

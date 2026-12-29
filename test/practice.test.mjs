@@ -4,6 +4,8 @@ import { spawn } from "node:child_process"; import { mkdtempSync } from "node:fs
 import ssh2 from "ssh2"; import { control } from "virtax/testing";
 import { Cluster, sleep } from "../src/cluster.mjs"; import { Record } from "../src/record.mjs"; import { openDoor, Typed } from "../src/receptionist.mjs";
 
+process.env.VIRTAX_API = "api.virtax.example"; process.env.VIRTAX_API_KEY = "k"; process.env.REWIND_GUARD = "off"; // no real network here
+
 test("keystrokes become commands", () => {
   const t = new Typed(), b = (s) => new TextEncoder().encode(s);
   assert.deepEqual(t.take(b("ls -lx\x7fa\r")), ["ls -la"]);
@@ -11,7 +13,6 @@ test("keystrokes become commands", () => {
 });
 
 test("two attackers, separate copies, a save per command, and a rewind", { timeout: 60000 }, async () => {
-  process.env.VIRTAX_API = "api.virtax.example"; process.env.VIRTAX_API_KEY = "k"; process.env.REWIND_GUARD = "off"; // no real network here
   const pretend = await control({ exec: () => ({ output: "", code: 0 }) });
   const directory = mkdtempSync(join(tmpdir(), "rt-")), cluster = await Cluster.open(), record = new Record(directory);
   const given = [];
@@ -56,16 +57,32 @@ test("the proof passes on machines that keep apart, and fails on ones that do no
         for (const t of words) { let to; for (const o of await client.machine.list()) if (`${(await nets(o)).ip}:7777` === t) to = await nets(o); said[t] = to && (to.network === mine.network || broken === "network open") ? `open ${x.secret}` : "blocked TimeoutError"; }
         return { out: JSON.stringify(said) };
       }
+      if (program.includes("kept-secret")) { x.lied = true; return { out: "" }; } if (program === "ls -A /root") return { out: ".bashrc\nmine" };
       const put = /echo (\d+) > \/root\/mine/.exec(program); if (put) { x.mine = put[1]; if (program.includes("rm ")) x.customers = false; return { out: "" }; }
       return { out: [x.mine, x.customers ? "customers" : ""].filter(Boolean).join("\n") };
     };
-    const said = [], { bad, rows } = await prove({ cluster, directory: mkdtempSync(join(tmpdir(), "rt-")), saves: 6, patience: 600, say: (l) => said.push(l) });
+    const disk = async ({ to }) => { const x = saved.get(to.id); return { files: 9, ms: 5, added: x.lied ? [{ path: "/root/kept-secret.txt", size: 7, text: "stolen\n" }] : [], changed: [{ path: "/usr/bin/ls", size: 60 }], removed: [], hidden: ["/root/kept-secret.txt"] }; };
+    const said = [], { bad, rows } = await prove({ cluster, disk, directory: mkdtempSync(join(tmpdir(), "rt-")), saves: 6, patience: 600, say: (l) => said.push(l) });
     if (process.env.V) console.log(broken, said.join("\n"));
     const wrong = rows.filter((r) => !r.ok).map((r) => r.what).join("; ");
     if (!broken) assert.equal(wrong, ""); else assert.match(wrong, { "memory shared": /memory: each copy/, "network open": /cannot reach them/, "network left": /nothing/ }[broken]);
-    assert.ok(rows.length >= 13, `${rows.length} checks`); void bad;
+    assert.ok(rows.length >= 17, `${rows.length} checks`); void bad;
     await cluster.close(); await pretend.close();
   }
+});
+
+test("the disk check opens both saves on a clean machine and marks what is hidden", async () => {
+  if (process.arch !== "x64") return; const { look } = await import("../src/disk.mjs");
+  const pretend = await control({ exec: () => ({ output: "", code: 0 }) }), cluster = await Cluster.open(), { client } = cluster, start = await cluster.start(), written = [], asked = [];
+  client.machine.fs.write = async (m, path, data, o) => { written.push([m.id, path, data.length, o.mode]); };
+  cluster.run = async (m, c, o) => { asked.push(m.id); if (c.length === 1) return { code: 42, out: "" };
+    if (c[1] === "-I") { const d = (await client.machine.get(m)).devices.filter((d) => d.mountAt); assert.deepEqual(d.map((d) => d.mountAt), c.slice(4, 6)); return { out: JSON.stringify({ files: 3, added: [{ path: "/root/x", size: 2, text: "x\n" }, { path: "/root/y", size: 2 }], changed: [], removed: [], more: 0 }) }; }
+    assert.deepEqual(JSON.parse(o.input), ["/root/x", "/root/y"]); return { out: JSON.stringify(["/root/y"]) }; };
+  const had = (await client.disk.list()).length, m = (await cluster.copy(start, "attacker")).machine, to = await cluster.save(m, { attacker: "1", moment: "1" }); await cluster.remove(m);
+  const before = (await client.point.list()).length, d = await look({ cluster, from: start, to });
+  assert.deepEqual(d.hidden, ["/root/x"]); assert.equal(d.added.length, 2); assert.equal(written.length, 2); assert.equal(new Set(asked).size, 3);
+  assert.equal((await client.machine.list()).length, 0); assert.equal((await client.point.list()).length, before); assert.equal((await client.network.list()).length, 0); void had;
+  await cluster.close(); await pretend.close();
 });
 
 test("a comparison puts what differs first and drops nothing", async () => {
