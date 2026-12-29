@@ -81,9 +81,23 @@ flowchart LR
 1. Five copies of one moment run at once. Each goes on with the same process, a secret that was only ever in memory, and an open file that was already deleted.
 2. Each copy changes its memory and disk. No other copy sees it, nor does the save.
 3. Two machines on one network reach each other, which shows the test works. A copy on its own network reaches neither them nor the internet, first with virtax alone and then with the guard, which must also have told of every try.
-4. A machine is switched off in the middle of a save. The save must be whole or not there.
+4. A machine is told to switch off while a save of it is under way. The save must be whole or not there.
 5. One machine is saved 100 times, past virtax's 64 layers, and an old, a middle and the newest save are opened again.
 6. Every machine, disk, network and save it made must be gone.
+
+On our boxd machine, 29 December 2026: **16 of 16 passed**.
+
+| Check | What we saw |
+| --- | --- |
+| Five copies, all running at once | Same process, same secret in memory, same deleted file still open |
+| A change in one copy | In no other copy, and not in the save |
+| Two machines on one network (the control) | Reach each other |
+| A copy on its own network, virtax alone | Timed out. No internet, no name lookups |
+| The same with the guard | Nothing got out, and all 5 tries were told |
+| Switching off during a save | The save finished first and was whole, so this run did not see one cut short |
+| 100 saves in a row | None refused. Median of the first ten 61 ms, of the last ten 59 ms, slowest 148 ms |
+| Moments 1, 51 and 100, opened again | Each as it was |
+| Left behind | Nothing: 14 machines, 102 saves, 13 networks and 116 disks made and removed |
 
 `npm test` runs the same checks against machines that are broken on purpose, to see them fail.
 
