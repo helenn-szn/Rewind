@@ -91,7 +91,7 @@ flowchart LR
 6. An attacker hides a file by swapping `ls` for one that leaves it out. On their computer it is not listed. A clean machine must find it on the saved disk, with what it says, and mark it as hidden.
 7. Every machine, disk, network and save it made must be gone.
 
-On our boxd machine, 29 December 2026, before check 6 was added: **16 of 16 passed**.
+On our boxd machine, 29 December 2026: **20 of 20 passed**.
 
 | Check | What we saw |
 | --- | --- |
@@ -100,10 +100,11 @@ On our boxd machine, 29 December 2026, before check 6 was added: **16 of 16 pass
 | Two machines on one network (the control) | Reach each other |
 | A copy on its own network, virtax alone | Timed out. No internet, no name lookups |
 | The same with the guard | Nothing got out, and all 5 tries were told |
-| Switching off during a save | The save finished first and was whole, so this run did not see one cut short |
-| 100 saves in a row | None refused. Median of the first ten 61 ms, of the last ten 59 ms, slowest 148 ms |
+| Switching off during a save | The save was cut short and refused, and no half save was left. In a run before it, the save finished first and was whole |
+| 100 saves in a row | None refused. Median of the first ten 33 ms, of the last ten 64 ms, slowest 79 ms |
 | Moments 1, 51 and 100, opened again | Each as it was |
-| Left behind | Nothing: 14 machines, 102 saves, 13 networks and 116 disks made and removed |
+| A hidden file | Not listed on the attacker's computer. Found on the saved disk with its contents, and marked as hidden. 4,990 files compared, 5.9 s in all |
+| Left behind | Nothing: 18 machines, 104 saves, 17 networks and 124 disks made and removed |
 
 `npm test` runs the same checks against machines that are broken on purpose, to see them fail.
 
