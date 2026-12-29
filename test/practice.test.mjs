@@ -104,6 +104,13 @@ test("a company is saved whole while held still, copied whole, and leaves nothin
   await cluster.close(); await pretend.close();
 });
 
+test("only the hosts file as Rewind left it is taken for Rewind's own", async () => {
+  const { ownHosts } = await import("../src/disk.mjs"), hosts = "127.0.0.1 localhost\n10.64.0.4 pay-db-01 db\n", f = (text, path = "/etc/hosts") => ({ path, text, size: text.length });
+  assert.ok(ownHosts(f(hosts), hosts)); assert.ok(ownHosts(f(hosts + "127.0.0.1 pay-prod-01\n"), hosts));
+  assert.ok(!ownHosts(f(hosts + "203.0.113.9 updates.example\n"), hosts)); assert.ok(!ownHosts(f(hosts.replace("0.4", "0.9")), hosts));
+  assert.ok(!ownHosts(f(hosts, "/etc/passwd"), hosts)); assert.ok(!ownHosts({ ...f(hosts), size: 9000 }, hosts)); assert.ok(!ownHosts(f(hosts), undefined));
+});
+
 test("a comparison puts what differs first and drops nothing", async () => {
   const { telling } = await import("../src/whatif.mjs"), py = "/usr/local/lib/python3.13/json/__pycache__/x.cpython-313.pyc";
   assert.deepEqual(telling(["/root/.done", "/tmp/a", py], ["/tmp/a"]), { only: ["/root/.done"], rest: ["/tmp/a", py] });

@@ -92,7 +92,7 @@ export async function openDoor({ cluster, record, start, company, directory, por
       const v = new Visit({ cluster, record, say, attacker, machine, guard, company });
       visits.add(v);
       const ms = Math.round(performance.now() - from);
-      record.add({ kind: "arrived", attacker, from: info.ip, machine: machine.id, ms });
+      record.add({ kind: "arrived", attacker, from: info.ip, machine: machine.id, ms, ...(company ? { hosts: company.hosts } : {}) });
       say(`attacker ${attacker}: in from ${info.ip}, given a private copy in ${ms} ms`);
       v.save("logged in");
       return v;

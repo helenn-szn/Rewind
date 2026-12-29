@@ -15,7 +15,7 @@ import { Company } from "./company.mjs";
 
 const read = (p, as) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), as), M = "node_modules/";
 const MOST_OPEN = 6;
-const shown = ({ data, password, machine, point, points, ...e }) => (points ? { ...e, computers: Object.keys(points) } : e);
+const shown = ({ data, password, machine, point, points, hosts, ...e }) => (points ? { ...e, computers: Object.keys(points) } : e);
 const wanted = (e) => ["arrived", "command", "saved", "not-saved", "tried", "moved", "left", "what-if", "disk"].includes(e.kind);
 
 function page(nonce) {

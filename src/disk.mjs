@@ -51,9 +51,15 @@ export async function look({ cluster, from, to, labels = {}, watch = () => {} })
   }
 }
 
+/** Whether /etc/hosts is as Rewind left it, so that a company's computers find each other. virtax may add the machine's
+ *  own name at the end. Anything else in it is the attacker's doing. */
+export function ownHosts(f, hosts) { return Boolean(hosts) && f.path === "/etc/hosts" && f.text !== undefined && f.size === f.text.length && f.text.startsWith(hosts) && /^(127\.0\.0\.1\s+pay-[a-z]+-01\n?)*$/.test(f.text.slice(hosts.length)); }
+
 export async function checkDisk({ cluster, record, attacker, moment, computer }) {
   const m = record.moment(attacker, moment); if (!m) throw new Error("There is no such moment.");
   if (m.points && !m.points[computer]) throw new Error("There is no such computer.");
   const from = m.points ? (await Company.start(cluster))[computer] : await cluster.start(), to = await cluster.point(m.points?.[computer] ?? m.point);
-  return record.add({ kind: "disk", attacker, moment, ...(m.points ? { computer } : {}), ...(await look({ cluster, from, to, labels: { attacker: String(attacker), moment: String(moment) } })) });
+  const found = await look({ cluster, from, to, labels: { attacker: String(attacker), moment: String(moment) } }), hosts = record.all().find((e) => e.kind === "arrived" && e.attacker === attacker)?.hosts;
+  const own = found.changed.filter((f) => ownHosts(f, hosts) && !found.hidden.includes(f.path)); found.changed = found.changed.filter((f) => !own.includes(f));
+  return record.add({ kind: "disk", attacker, moment, ...(m.points ? { computer } : {}), ...found, ...(own.length ? { own: own.map((f) => f.path) } : {}) });
 }

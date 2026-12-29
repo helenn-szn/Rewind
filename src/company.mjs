@@ -35,7 +35,7 @@ export class Company {
       c.addresses = Object.fromEntries(await Promise.all(names.map(async (r) => [r, (await cluster.client.machine.net(c.machines[r], "main")).ip])));
       await Promise.all(Object.entries(c.guards).map(([r, g]) => g.allow(names.filter((o) => o !== r).map((o) => c.addresses[o]))));
       // A copy has addresses of its own, so its computers are told where the others are now.
-      const hosts = `127.0.0.1 localhost\n${names.map((r) => `${c.addresses[r]} ${ROLES[r]} ${r}`).join("\n")}\n`;
+      const hosts = c.hosts = `127.0.0.1 localhost\n${names.map((r) => `${c.addresses[r]} ${ROLES[r]} ${r}`).join("\n")}\n`;
       await Promise.all(names.map(async (r) => { const x = await c.run(r, ["sh", "-c", "cat > /etc/hosts"], { input: hosts }); if (x.code !== 0) throw new Error(`${r} was not told where the others are`); }));
       return c;
     } catch (e) { await c.remove(); throw e; }

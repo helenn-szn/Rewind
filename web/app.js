@@ -133,6 +133,7 @@ function shelf(d) {
     ...shown("Hidden: on the disk, but the attacker's computer does not list it", all.filter((f) => hidden.has(f.path)), true),
     ...shown("Added", plain(d.added)), ...shown("Changed", plain(d.changed)), ...part("Removed", d.removed),
     ...(rest.length ? [el("details", {}, el("summary", { textContent: `${count(rest.length, "other file")}: Python's own cache` }), el("ul", {}, ...rest.map((f) => el("li", { textContent: f.path }))))] : [])));
+  if (d.own) $("both").firstChild.append(el("details", {}, el("summary", { textContent: `${count(d.own.length, "file")} changed by Rewind itself, not by the attacker` }), el("ul", {}, ...d.own.map((x) => el("li", { textContent: `${x}: tells the three computers where to find each other` })))));
   note(`${d.more ? `${d.more} more files are not listed. ` : ""}${d.unasked ? "The attacker's computer could not be asked what it lists, so hidden files are not marked. " : ""}Read in ${(d.ms / 1000).toFixed(1)} s by a clean computer. /tmp and /run are kept in memory, not on the disk: open the computer to see those.`);
 }
 $("disk").onclick = async () => {
