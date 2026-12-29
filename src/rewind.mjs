@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// rewind up | bench [copies] | list | open <attacker> <moment> | clean [--saves]
+// rewind up | prove [saves] | bench [copies] | list | open <attacker> <moment> | clean [--saves]
 import { readFileSync } from "node:fs";
 import { hostname, release } from "node:os";
 import { Cluster } from "./cluster.mjs";
 import { Record } from "./record.mjs";
 import { openDoor } from "./receptionist.mjs";
 import { openScreen } from "./web.mjs";
+import { prove } from "./prove.mjs";
 const directory = process.env.REWIND_DATA ?? "data", [what, ...rest] = process.argv.slice(2);
 const record = new Record(directory);
 
@@ -65,6 +66,11 @@ async function bench(asked) {
   } finally { for (const c of all) await cluster.remove(c.machine, c.guard).catch((e) => console.log(e.message)); await cluster.clean(); await cluster.close(); }
   process.exit(0);
 }
-const commands = { up, bench: () => bench(rest[0]), list, open: () => open(...rest), clean };
-if (!commands[what]) { console.log("usage: ./rewind up | bench [copies] | list | open <attacker> <moment> | clean [--saves]"); process.exit(2); }
+async function proof(asked) {
+  const cluster = await Cluster.open(); let bad = 1;
+  try { ({ bad } = await prove({ cluster, directory, saves: Math.min(500, Math.max(1, Number(asked) || 100)) })); } finally { await cluster.close(); }
+  process.exit(bad ? 1 : 0);
+}
+const commands = { up, prove: () => proof(rest[0]), bench: () => bench(rest[0]), list, open: () => open(...rest), clean };
+if (!commands[what]) { console.log("usage: ./rewind up | prove [saves] | bench [copies] | list | open <attacker> <moment> | clean [--saves]"); process.exit(2); }
 try { await commands[what](); } catch (e) { console.error(e.message, e.failure ? JSON.stringify(e.failure) : ""); process.exit(1); }

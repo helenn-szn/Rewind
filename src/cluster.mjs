@@ -37,17 +37,23 @@ export class Cluster {
   static async open() { return new Cluster(await connect()); }
   constructor(client) { this.client = client; this.guarded = process.env.REWIND_GUARD !== "off"; }
 
-  async #machine(role, from, labels = {}) {
+  async #machine(role, from, labels = {}, shared) {
     const { client } = this, all = { app: TAG, role, ...labels };
     // Its own network, so no copy reaches another; nothing may leave.
-    const network = await client.network.create({ name: `${TAG}-net`, labels: all });
-    const made = await client.machine.create({
-      name: HOSTNAME, labels: all, from,
-      // args is given too: without it virtax adds the image's own argument to our command.
-      ...(from.point ? {} : { command: ["sleep"], args: ["infinity"] }),
-      devices: [client.machine.device.net({ name: "main", network, egress: false })],
-    });
-    return client.machine.until(made, "running");
+    const network = shared ?? await client.network.create({ name: `${TAG}-net`, labels: all });
+    let made;
+    try {
+      made = await client.machine.create({
+        name: HOSTNAME, labels: all, from,
+        // args is given too: without it virtax adds the image's own argument to our command.
+        ...(from.point ? {} : { command: ["sleep"], args: ["infinity"] }),
+        devices: [client.machine.device.net({ name: "main", network, egress: false })],
+      });
+      return await client.machine.until(made, "running");
+    } catch (e) { // half a copy is no copy: leave nothing of it
+      if (made) await this.remove(made).catch(() => {}); else if (!shared) await client.network.remove(network).catch(() => {});
+      throw e;
+    }
   }
 
   /** The dressed-up fake server, saved: every attacker's copy starts from this save. */
@@ -80,9 +86,22 @@ export class Cluster {
     this.#turn = mine.catch(() => {});
     return mine;
   }
+  /** A copy without our guard, on a network given or its own: only for proving what virtax stops by itself. */
+  async unguarded(point, network) {
+    const from = await this.client.image.point(point), mine = this.#turn.then(() => this.#machine("prove", from, {}, network));
+    this.#turn = mine.catch(() => {});
+    return mine;
+  }
 
+  /** A save is whole or it is not there: what a failed one leaves in virtax is removed, and the failure is passed on. */
   async save(machine, labels) {
-    return soon(() => this.client.machine.capture(machine, { name: `${TAG}-${labels.attacker}-${labels.moment}`, labels: { app: TAG, role: "moment", ...labels } }, { wait: true }));
+    const all = { app: TAG, role: "moment", ...labels };
+    try { return await soon(() => this.client.machine.capture(machine, { name: `${TAG}-${labels.attacker}-${labels.moment}`, labels: all }, { wait: true })); }
+    catch (e) {
+      const half = (await this.client.point.list().catch(() => [])).filter((p) => p.of === machine.id && !p.ready && Object.entries(all).every(([k, v]) => p.labels?.[k] === v));
+      for (const p of half) await this.client.point.remove(p).catch(() => {});
+      throw e;
+    }
   }
 
   async run(machine, command, options = {}) {
@@ -90,14 +109,17 @@ export class Cluster {
     return { code: r.code, out: text(r.output), err: text(r.errors) };
   }
   /** Starts a program that goes on by itself, and gives what it writes. */
-  launch(machine, command) { return soon(() => this.client.machine.spawn(machine, command)); }
+  launch(machine, command, options) { return soon(() => this.client.machine.spawn(machine, command, options)); }
   shell(machine, terminal) { return soon(() => this.client.machine.connect(machine, { shell: "/bin/bash", user: "root", terminal })); }
   point(id) { return this.client.point.get(id); }
 
   async remove(machine, guard) {
     await guard?.off();
     await this.client.machine.stop(machine, { force: true, wait: true }).catch(() => {});
+    const seen = machine.devices ? machine : await this.client.machine.get(machine).catch(() => machine);
     await this.client.machine.remove(machine, { disks: "all" });
+    // Its network goes with it, unless another machine is still on it: then that one takes it along.
+    for (const d of (seen.devices ?? []).filter((d) => d.kind === "net")) await this.client.network.remove(d.network).catch(() => {});
   }
 
   /** Removes all Rewind made and nothing else: it goes by the label, never by name. */

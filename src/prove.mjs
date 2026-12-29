@@ -1,0 +1,105 @@
+// rewind prove: shows, on real machines, that copies of one moment are the same, separate, shut in, and leave nothing behind.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { checkpoints } from "./guard.mjs";
+import { sleep } from "./cluster.mjs";
+const PROGRAM = readFileSync(new URL("../inside/prove.py", import.meta.url), "utf8");
+const middle = (a) => Math.round(a.toSorted((x, y) => x - y)[Math.floor(a.length / 2)]);
+
+export async function prove({ cluster, directory, copies = 5, saves = 100, say = console.log, patience = 20000 }) {
+  const { client } = cluster, rows = [], ours = { machine: new Set(), point: new Set(), network: new Set(), disk: new Set() }, open = new Map(), points = [];
+  const check = (what, ok, detail = "") => { rows.push({ what, ok: Boolean(ok), detail }); say(`  ${ok ? "PASS" : "FAIL"}  ${what}${detail ? `: ${detail}` : ""}`); return ok; };
+  const clock = async (f) => { const t = performance.now(), r = await f(); return [r, performance.now() - t]; };
+  const start = await cluster.start(), taps = checkpoints(), run = String(Date.now()); let n = 0;
+
+  const keep = async ({ machine, guard }) => {
+    open.set(machine.id, { machine, guard }); ours.machine.add(machine.id);
+    for (const d of (await client.machine.get(machine)).devices ?? []) d.kind === "net" ? ours.network.add(d.network) : ours.disk.add(d.disk);
+    const tried = []; guard?.tell((t) => tried.push(t)); return { machine, guard, tried };
+  };
+  const copy = async (point) => keep(await cluster.copy(point, "prove"));
+  const bare = async (point, network) => keep({ machine: await cluster.unguarded(point, network) });
+  const drop = async (c) => { open.delete(c.machine.id); await cluster.remove(c.machine, c.guard); };
+  const save = async (c) => { const p = await cluster.save(c.machine, { attacker: `prove-${run}`, moment: String(++n) }); points.push(p); ours.point.add(p.id); for (const d of Object.values(p.disks ?? {})) ours.disk.add(d); return p; };
+  const inside = async (c, ...words) => { const r = await cluster.run(c.machine, ["python3", "-c", PROGRAM, ...words]); try { return JSON.parse(r.out); } catch { throw new Error(`no answer from inside a copy: ${(r.err || r.out).trim().split("\n").at(-1)}`); } };
+  const sh = async (c, line) => (await cluster.run(c.machine, ["sh", "-c", line])).out.trim();
+  const address = async (c) => (await client.machine.net(c.machine, "main")).ip;
+
+  try {
+    say(`\n1. ${copies} copies of one moment, all running at once`);
+    const first = await copy(start), program = await cluster.launch(first.machine, ["python3", "-u", "-c", PROGRAM, "stay"], { keep: true, as: "prove" });
+    program.exit?.catch(() => {});
+    let was; for (let i = 0; !was; i++) try { was = await inside(first, "ask"); } catch (e) { if (i > 40) throw e; await sleep(250); }
+    const moment = await save(first), all = [], took = [];
+    for (let i = 0; i < copies; i++) { const [c, ms] = await clock(() => copy(moment)); all.push(c); took.push(ms); }
+    const now = await Promise.all(all.map((c) => inside(c, "ask")));
+    check("the same program goes on in every copy, with the same process number", now.every((x) => x.pid === was.pid), `process ${was.pid}, ${middle(took)} ms a copy`);
+    check("each has the secret that was only ever in its memory", now.every((x) => x.secret === was.secret));
+    check("each still holds open a file that was already deleted", now.every((x) => x.file === was.file && x.file.includes(was.secret)));
+
+    say("\n2. A change in one is in no other");
+    await Promise.all(all.map(async (c, i) => { await inside(c, "ask", "say", `copy ${i}`); await sh(c, `echo ${i} > /root/mine${i === 0 ? "; rm /srv/payments/customers.csv" : ""}`); }));
+    const memory = await Promise.all(all.map((c) => inside(c, "ask"))), LOOK = "cat /root/mine 2>/dev/null; test -e /srv/payments/customers.csv && echo customers";
+    const disk = await Promise.all(all.map((c) => sh(c, LOOK)));
+    check("memory: each copy has its own change and no other's", memory.every((x, i) => x.note === `copy ${i}`));
+    check("disk: a file deleted in the first copy is still in the rest", disk.every((x, i) => x === (i === 0 ? "0" : `${i}\ncustomers`)));
+    const again = await copy(moment), [m, d, o] = [await inside(again, "ask"), await sh(again, LOOK), await inside(first, "ask")];
+    check("the save itself did not change, nor did the machine it came from", m.note === "as saved" && d === "customers" && o.note === "as saved");
+    await drop(again);
+
+    say("\n3. No way out, and no way to each other");
+    const shared = await client.network.create({ name: "rewind-net", labels: { app: "rewind", role: "prove" } }); ours.network.add(shared.id);
+    const [p, q] = [await bare(moment, shared), await bare(moment, shared)], alone = await bare(moment);
+    const there = `${await address(q)}:7777`, two = `${await address(all[1])}:7777`, net = ["1.1.1.1:443", "example.com"];
+    const known = (await inside(p, "reach", there))[there], control = known === `open ${was.secret}`;
+    check("the test itself works: two machines put on ONE network do reach each other", control, known);
+    const r = await inside(alone, "reach", there, ...net), shut = (x) => x.startsWith("blocked");
+    check("virtax alone: a copy on its own network cannot reach them", control && shut(r[there]), r[there]);
+    check("virtax alone: nor the internet, nor look up a name", net.every((t) => shut(r[t])));
+    if (cluster.guarded) {
+      const g = await inside(all[0], "reach", there, two, ...net); await sleep(500);
+      const told = (host, port) => all[0].tried.some((t) => (t.to === host && t.port === port) || t.name === host);
+      check("with our guard: a copy cannot reach another copy, an outsider, or the internet", Object.values(g).every(shut));
+      check("and the guard told of each try", [there, two, net[0]].every((t) => told(t.split(":")[0], Number(t.split(":")[1]))) && told("example.com"), `${all[0].tried.length} tries told`);
+    }
+    for (const c of [p, q, alone, ...all.splice(1)]) await drop(c);
+
+    say("\n4. A save that goes wrong");
+    const doomed = await copy(moment), cut = save(doomed).then(() => "finished first", (e) => `refused: ${e.message}`);
+    await client.machine.stop(doomed.machine, { force: true, wait: true }).catch(() => {});
+    const how = await cut, late = await save(doomed).then(() => "", (e) => e.message || "refused");
+    const half = (await client.point.list()).filter((x) => x.of === doomed.machine.id && !x.ready);
+    check("a machine switched off during a save leaves a whole save or none", half.length === 0, how);
+    check("a save of a machine that is off is refused, not faked", late !== "", late);
+    await drop(doomed);
+
+    say(`\n5. ${saves} saves of one machine, past virtax's 64 layers of memory`);
+    const long = all[0], kept = [], ms = [], missed = [];
+    for (let i = 1; i <= saves; i++) {
+      await inside(long, "ask", "say", `step ${i}`);
+      try { const [s, t] = await clock(() => save(long)); kept.push([i, s]); ms.push(t); } catch (e) { missed.push(`${i}: ${e.message}`); }
+    }
+    check(`${saves} saves in a row`, missed.length === 0, missed.length ? `${missed.length} refused, first ${missed[0]}` : `first ten ${middle(ms.slice(0, 10))} ms, last ten ${middle(ms.slice(-10))} ms, slowest ${Math.round(Math.max(...ms))} ms`);
+    let right = 0; const picks = [...new Set([0, Math.floor(kept.length / 2), kept.length - 1])].map((i) => kept[i]).filter(Boolean);
+    for (const [i, s] of picks) { const c = await copy(s); if ((await inside(c, "ask")).note === `step ${i}`) right++; await drop(c); }
+    check("old, middle and newest open as they were", picks.length > 0 && right === picks.length, picks.map(([i]) => i).join(", "));
+  } catch (e) { check("all steps ran", false, e.message); }
+
+  say("\n6. What is left behind");
+  for (const c of [...open.values()]) await cluster.remove(c.machine, c.guard).catch((e) => say(`  ${e.message}`));
+  for (const p of points) await client.point.remove(p).catch((e) => say(`  ${e.message}`));
+  let left; for (const from = performance.now(); ; await sleep(250)) {
+    left = []; for (const kind of Object.keys(ours)) for (const x of await client[kind].list()) if (ours[kind].has(x.id)) left.push(`${kind} ${x.id}`);
+    left.push(...[...checkpoints()].filter((t) => !taps.has(t)).map((t) => `checkpoint ${t}`));
+    if (!left.length || performance.now() - from > patience) break;
+  }
+  const made = Object.entries(ours).map(([k, v]) => `${v.size} ${k}s`).join(", ");
+  check("nothing", left.length === 0, left.length ? left.slice(0, 5).join(", ") : `made and removed ${made}`);
+
+  const bad = rows.filter((x) => !x.ok).length, cell = (x) => String(x).replace(/\|/g, "\\|").replace(/\s+/g, " ");
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const file = join(directory, "proof.md");
+  writeFileSync(file, `| | | |\n| --- | --- | --- |\n${rows.map((x) => `| ${x.ok ? "PASS" : "FAIL"} | ${cell(x.what)} | ${cell(x.detail)} |`).join("\n")}\n`);
+  say(`\n${rows.length - bad} of ${rows.length} passed. Kept in ${file}`);
+  return { rows, bad };
+}

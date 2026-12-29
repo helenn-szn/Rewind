@@ -34,6 +34,40 @@ test("two attackers, separate copies, a save per command, and a rewind", { timeo
   await cluster.close(); await pretend.close();
 });
 
+test("the proof passes on machines that keep apart, and fails on ones that do not", { timeout: 60000 }, async () => {
+  const { prove } = await import("../src/prove.mjs");
+  for (const broken of [false, "memory shared", "network open", "network left"]) {
+    const pretend = await control({ exec: () => ({ output: "", code: 0 }) }), cluster = await Cluster.open(), { client } = cluster;
+    // The pretend virtax keeps the books; what goes on inside a machine is played here.
+    const inside = new Map(), saved = new Map(), blank = { pid: 7, secret: "s3", note: "as saved", file: "only an open file: s3", mine: "", customers: true };
+    const go = (m, point) => { inside.set(m.id, broken === "memory shared" ? saved.get(point.id) ?? { ...blank } : { ...(saved.get(point.id) ?? blank) }); return m; };
+    const copy = cluster.copy.bind(cluster), bare = cluster.unguarded.bind(cluster), save = cluster.save.bind(cluster);
+    const start = await cluster.start();
+    cluster.copy = async (point, ...r) => { const c = await copy(point, ...r); go(c.machine, point); return c; };
+    cluster.unguarded = async (point, n) => go(await bare(point, n), point);
+    cluster.save = async (m, l) => { const was = { ...inside.get(m.id) }, p = await save(m, l); saved.set(p.id, broken === "memory shared" ? inside.get(m.id) : was); return p; };
+    cluster.launch = async () => ({ exit: Promise.resolve() });
+    if (broken === "network left") client.network.remove = async () => {};
+    cluster.run = async (m, [, , program, what, ...words]) => {
+      const x = inside.get(m.id), nets = async (id) => (await client.machine.get(id)).devices.find((d) => d.kind === "net");
+      if (what === "ask") { if (words[0] === "say") x.note = words.slice(1).join(" "); return { out: JSON.stringify(x) }; }
+      if (what === "reach") {
+        const mine = await nets(m.id), said = {};
+        for (const t of words) { let to; for (const o of await client.machine.list()) if (`${(await nets(o)).ip}:7777` === t) to = await nets(o); said[t] = to && (to.network === mine.network || broken === "network open") ? `open ${x.secret}` : "blocked TimeoutError"; }
+        return { out: JSON.stringify(said) };
+      }
+      const put = /echo (\d+) > \/root\/mine/.exec(program); if (put) { x.mine = put[1]; if (program.includes("rm ")) x.customers = false; return { out: "" }; }
+      return { out: [x.mine, x.customers ? "customers" : ""].filter(Boolean).join("\n") };
+    };
+    const said = [], { bad, rows } = await prove({ cluster, directory: mkdtempSync(join(tmpdir(), "rt-")), saves: 6, patience: 600, say: (l) => said.push(l) });
+    if (process.env.V) console.log(broken, said.join("\n"));
+    const wrong = rows.filter((r) => !r.ok).map((r) => r.what).join("; ");
+    if (!broken) assert.equal(wrong, ""); else assert.match(wrong, { "memory shared": /memory: each copy/, "network open": /cannot reach them/, "network left": /nothing/ }[broken]);
+    assert.ok(rows.length >= 13, `${rows.length} checks`); void bad;
+    await cluster.close(); await pretend.close();
+  }
+});
+
 test("a comparison puts what differs first and drops nothing", async () => {
   const { telling } = await import("../src/whatif.mjs"), py = "/usr/local/lib/python3.13/json/__pycache__/x.cpython-313.pyc";
   assert.deepEqual(telling(["/root/.done", "/tmp/a", py], ["/tmp/a"]), { only: ["/root/.done"], rest: ["/tmp/a", py] });

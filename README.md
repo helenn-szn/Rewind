@@ -40,6 +40,7 @@ As the attacker (`ssh -p 2222 root@127.0.0.1`, password `admin`), paste the prog
 | `./rewind up` | Set the trap |
 | `./rewind list` | List the saved moments |
 | `./rewind open 1 3` | Open attacker 1's computer at moment 3, in this terminal |
+| `./rewind prove` | Prove that copies are the same, separate, shut in, and leave nothing behind |
 | `./rewind bench 20` | Measure it with 20 guarded copies at once |
 | `./rewind clean --saves` | Remove every machine and save Rewind made |
 
@@ -56,6 +57,36 @@ On one boxd machine (16 vCPU, 32 GB, itself a virtual machine), virtax 0.1.25, 2
 
 
 
+## Who stops a packet
+
+```mermaid
+flowchart LR
+  subgraph copy["The attacker's copy (a virtax machine)"]
+    A[Attacker's program]
+  end
+  subgraph host["The host, out of the attacker's reach"]
+    T[The machine's tap] --> G["1. Rewind's guard<br/>eBPF, tcx, attached first"]
+    G -- "only ARP and DHCP" --> V["2. virtax's own program<br/>eBPF, tcx, last"]
+    G -. "tells what was tried" .-> L[Timeline]
+  end
+  A --> T
+  G -- "all else" --> X[Dropped]
+  V -- "own network only, no egress" --> N[The machine's network]
+```
+
+## Proof
+
+`./rewind prove` runs on real machines and exits with an error if any check fails:
+
+1. Five copies of one moment run at once. Each goes on with the same process, a secret that was only ever in memory, and an open file that was already deleted.
+2. Each copy changes its memory and disk. No other copy sees it, nor does the save.
+3. Two machines on one network reach each other, which shows the test works. A copy on its own network reaches neither them nor the internet, first with virtax alone and then with the guard, which must also have told of every try.
+4. A machine is switched off in the middle of a save. The save must be whole or not there.
+5. One machine is saved 100 times, past virtax's 64 layers, and an old, a middle and the newest save are opened again.
+6. Every machine, disk, network and save it made must be gone.
+
+`npm test` runs the same checks against machines that are broken on purpose, to see them fail.
+
 ## How it is built
 
 | | |
@@ -66,6 +97,7 @@ On one boxd machine (16 vCPU, 32 GB, itself a virtual machine), virtax 0.1.25, 2
 | [`src/web.mjs`](src/web.mjs), [`web/`](web) | The timeline, over one WebSocket |
 | [`src/whatif.mjs`](src/whatif.mjs), [`inside/`](inside) | The two copies, the pretend internet and the comparison |
 | [`src/report.mjs`](src/report.mjs) | A report that stands alone and runs no script |
+| [`src/prove.mjs`](src/prove.mjs) | The proof |
 
 Some choices worth knowing:
 
@@ -78,7 +110,7 @@ Some choices worth knowing:
 ## What it does not do
 
 - It is a prototype. We have only attacked it ourselves, and the front door listens on `127.0.0.1` on purpose. Do not put it on the internet.
-- virtax keeps up to 64 memory layers for a machine and merges old ones in the background. A very fast run of commands could outrun it. A save that fails is reported and recorded, not hidden.
+- virtax keeps up to 64 memory layers for a machine. Past 32 it merges old ones in the background even while saves hold them. A very fast run of commands could outrun it. A save that fails is reported and recorded, not hidden.
 - A careful attacker may notice they are in a virtual machine.
 - The files and programs listed under *What if?* are read inside the copy, so an attacker who prepared for that could mislead them. The commands, saves and stopped traffic are recorded outside.
 - The pretend internet answers common TCP ports and DNS. It can name the site a TLS connection asks for, but cannot read it.
