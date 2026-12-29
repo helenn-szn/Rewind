@@ -51,7 +51,10 @@ On one boxd machine (16 vCPU, 32 GB, itself a virtual machine), virtax 0.1.25, 2
 | | |
 | --- | --- |
 | A private copy, forked and running | 76 to 96 ms |
+| The same, 20 of them, each with its guard | median 140 ms, slowest 156 ms |
 | Saving a running machine | 43 to 97 ms |
+| The same, while 19 others run | median 74 ms, slowest 128 ms |
+| Memory 20 running copies really took | 475 MiB, about 24 MiB each, though each has 1 GiB |
 | Longest silence a program inside noticed during a save | 60 to 83 ms, against 61 ms with no save |
 | Going back to an old moment, ready to use | 104 to 149 ms |
 
@@ -125,6 +128,7 @@ Some choices worth knowing:
 
 - It is a prototype. We have only attacked it ourselves, and the front door listens on `127.0.0.1` on purpose. Do not put it on the internet.
 - virtax keeps up to 64 memory layers for a machine. Past 32 it merges old ones in the background even while saves hold them. A very fast run of commands could outrun it. A save that fails is reported and recorded, not hidden.
+- virtax counts a copy's full 1 GiB when it decides what fits, though a copy takes far less. So our 32 GB server holds just under 30 copies at once, and one more is refused.
 - A careful attacker may notice they are in a virtual machine.
 - The files and programs listed under *What if?* are read inside the copy, so an attacker who prepared for that could mislead them. The commands, saves and stopped traffic are recorded outside.
 - The pretend internet answers common TCP ports and DNS. It can name the site a TLS connection asks for, but cannot read it.
@@ -143,3 +147,7 @@ Giving a suspicious visitor their own microVM copy has been studied at the Unive
 ## New for this hackathon
 
 All of the code here was written during the hackathon, from 28 December 2026. It uses these packages: `virtax`, `ssh2`, `ws`, `xterm.js`, IBM Plex (fonts) and `libbpf`.
+
+## Licence
+
+[MIT](LICENSE). The eBPF programs, `guard/guard.bpf.c` and `test/server/guard.bpf.c`, are [GPL-2.0](LICENSE-GPL-2.0), as the kernel functions they use ask for.

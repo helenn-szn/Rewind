@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 // Rewind's guard. It sits on the host, in front of virtax's own program, where a machine's packets first
 // arrive: nothing inside the machine can see it or turn it off. It lets out only what the machine needs to
 // have an address (ARP, DHCP), stops all else, and tells what was tried.

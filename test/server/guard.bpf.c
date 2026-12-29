@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 // Rewind guard: sits in front of virtax's own program on a machine's network checkpoint.
 #include <linux/bpf.h>
 #include <linux/if_ether.h>

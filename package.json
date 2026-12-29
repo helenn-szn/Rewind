@@ -2,6 +2,7 @@
   "name": "rewind",
   "version": "1.0.0",
   "private": true,
+  "license": "(MIT AND GPL-2.0-only)",
   "type": "module",
   "engines": {
     "node": ">=22"

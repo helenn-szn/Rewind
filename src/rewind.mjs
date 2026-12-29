@@ -59,7 +59,9 @@ async function bench(asked) {
     console.log(`${"memory all of them took".padEnd(46)} ${Math.round(before - free())} MiB, ${Math.round((before - free()) / n)} MiB each (each machine has 1024 MiB)`);
     const points = [], saved = []; for (const [i, c] of all.entries()) saved.push(await timed(async () => points.push(await cluster.save(c.machine, { attacker: "bench", moment: String(i) }))));
     tell("saving one, with all the others running", saved);
-    const back = []; for (const [i, p] of points.slice(0, 10).entries()) back.push(await timed(async () => { const c = await cluster.copy(p, "bench"); all.push(c); const r = await cluster.run(c.machine, ["cat", "/root/mine"]); if (r.out.trim() === String(i)) ok++; }));
+    const back = []; for (const [i, p] of points.slice(0, 10).entries()) { let c; // each is closed again, so that the first copies are all that fills the server
+      try { back.push(await timed(async () => { c = await cluster.copy(p, "bench"); const r = await cluster.run(c.machine, ["cat", "/root/mine"]); if (r.out.trim() === String(i)) ok++; })); } finally { if (c) await cluster.remove(c.machine, c.guard); }
+    }
     tell("rewinding, up to a first answer from inside", back);
     console.log(`${"rewound copies that held their own data".padEnd(46)} ${ok} of ${back.length}`);
     for (const p of points) await cluster.client.point.remove(p).catch(() => {});
