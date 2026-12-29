@@ -84,14 +84,14 @@ flowchart LR
 `./rewind prove` runs on real machines and exits with an error if any check fails:
 
 1. Five copies of one moment run at once. Each goes on with the same process, a secret that was only ever in memory, and an open file that was already deleted.
-2. Each copy changes its memory and disk. No other copy sees it, nor does the save.
-3. Two machines on one network reach each other, which shows the test works. A copy on its own network reaches neither them nor the internet, first with virtax alone and then with the guard, which must also have told of every try.
+2. Each copy changes its memory and disk. No other copy sees it, nor does the save. A copy of the save's disk made before the first machine wrote on, and one made after, must hold the same files, while the next save has the new one.
+3. Two machines on one network reach each other, which shows the test works. A copy on its own network reaches neither them nor the internet, first with virtax alone and then with the guard, which must also have told of every try. All five copies also try each other, 20 ways.
 4. A machine is told to switch off while a save of it is under way. The save must be whole or not there.
 5. One machine is saved 100 times, past virtax's 64 layers, and an old, a middle and the newest save are opened again.
 6. An attacker hides a file by swapping `ls` for one that leaves it out. On their computer it is not listed. A clean machine must find it on the saved disk, with what it says, and mark it as hidden.
 7. Every machine, disk, network and save it made must be gone.
 
-On our boxd machine, 29 December 2026: **20 of 20 passed**.
+On our boxd machine, 29 December 2026: **20 of 20 passed**. Three checks were added since.
 
 | Check | What we saw |
 | --- | --- |

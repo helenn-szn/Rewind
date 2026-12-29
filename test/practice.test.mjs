@@ -57,16 +57,18 @@ test("the proof passes on machines that keep apart, and fails on ones that do no
         for (const t of words) { let to; for (const o of await client.machine.list()) if (`${(await nets(o)).ip}:7777` === t) to = await nets(o); said[t] = to && (to.network === mine.network || broken === "network open") ? `open ${x.secret}` : "blocked TimeoutError"; }
         return { out: JSON.stringify(said) };
       }
+      if (program.includes("after-the-save")) { x.after = true; return { out: "" }; }
       if (program.includes("kept-secret")) { x.lied = true; return { out: "" }; } if (program === "ls -A /root") return { out: ".bashrc\nmine" };
       const put = /echo (\d+) > \/root\/mine/.exec(program); if (put) { x.mine = put[1]; if (program.includes("rm ")) x.customers = false; return { out: "" }; }
       return { out: [x.mine, x.customers ? "customers" : ""].filter(Boolean).join("\n") };
     };
     const disk = async ({ to }) => { const x = saved.get(to.id); return { files: 9, ms: 5, added: x.lied ? [{ path: "/root/kept-secret.txt", size: 7, text: "stolen\n" }] : [], changed: [{ path: "/usr/bin/ls", size: 60 }], removed: [], hidden: ["/root/kept-secret.txt"] }; };
-    const said = [], { bad, rows } = await prove({ cluster, disk, directory: mkdtempSync(join(tmpdir(), "rt-")), saves: 6, patience: 600, say: (l) => said.push(l) });
+    const compare = async ({ disks: [a, b] }) => { const last = (await client.point.list()).find((x) => x.disks.boot === (b.id ?? b)), wrote = saved.get(last?.id)?.after; return { files: 9, added: wrote ? [{ path: "/root/after-the-save", text: "later\n" }] : [], changed: [], removed: [] }; };
+    const said = [], { bad, rows } = await prove({ cluster, disk, compare, directory: mkdtempSync(join(tmpdir(), "rt-")), saves: 6, patience: 600, say: (l) => said.push(l) });
     if (process.env.V) console.log(broken, said.join("\n"));
     const wrong = rows.filter((r) => !r.ok).map((r) => r.what).join("; ");
     if (!broken) assert.equal(wrong, ""); else assert.match(wrong, { "memory shared": /memory: each copy/, "network open": /cannot reach them/, "network left": /nothing/ }[broken]);
-    assert.ok(rows.length >= 17, `${rows.length} checks`); void bad;
+    assert.ok(rows.length >= 20, `${rows.length} checks`); void bad;
     await cluster.close(); await pretend.close();
   }
 });

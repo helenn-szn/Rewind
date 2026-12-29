@@ -7,6 +7,17 @@ const file = (n, as) => readFileSync(new URL(`../inside/${n}`, import.meta.url),
 const words = (x, most) => String(x ?? "").slice(0, most);
 const json = (r, who) => { try { return JSON.parse(r.out); } catch { throw new Error(`${who} gave no usable answer: ${words((r.err || r.out).trim().split("\n").at(-1), 200)}`); } };
 
+/** Opens copies of two saved disks on a clean machine, which tells how the second differs from the first. */
+export async function compare({ cluster, clean, disks, watch = () => {} }) {
+  const { client } = cluster, run = randomBytes(6).toString("hex"), at = [`/run/rewind-${run}/first`, `/run/rewind-${run}/second`];
+  for (const [i, saved] of disks.entries()) {
+    const disk = await client.disk.copy(saved, {}, { wait: true }); watch("disk", disk.id);
+    try { await client.machine.addDevice(clean, client.machine.device.block({ name: `saved-${run}-${i}`, disk, mountAt: at[i] })); }
+    catch (e) { await client.disk.remove(disk).catch(() => {}); throw e; }
+  }
+  return json(await cluster.run(clean, ["python3", "-I", "-c", file("disk.py", "utf8"), ...at, "20"], { timeout: 120 }), "the clean machine");
+}
+
 export async function look({ cluster, from, to, labels = {}, watch = () => {} }) {
   if (!existsSync(new URL("../inside/settle", import.meta.url))) throw new Error("inside/settle is not built: run guard/build.sh");
   const { client } = cluster, began = performance.now(), copies = [], points = [], run = randomBytes(6).toString("hex"); let n = 0;
@@ -25,13 +36,7 @@ export async function look({ cluster, from, to, labels = {}, watch = () => {} })
   };
   try {
     const [a, b] = await Promise.all([settled(from), settled(to)]);
-    const clean = await copy(from, "inspector"), at = [`/run/rewind-${run}/first`, `/run/rewind-${run}/second`];
-    for (const [i, s] of [a, b].entries()) {
-      const disk = await client.disk.copy(s.disk, {}, { wait: true }); watch("disk", disk.id);
-      try { await client.machine.addDevice(clean.machine, client.machine.device.block({ name: `saved-${i}`, disk, mountAt: at[i] })); }
-      catch (e) { await client.disk.remove(disk).catch(() => {}); throw e; }
-    }
-    const found = json(await cluster.run(clean.machine, ["python3", "-I", "-c", file("disk.py", "utf8"), ...at, "20"], { timeout: 120 }), "the clean machine");
+    const clean = await copy(from, "inspector"), found = await compare({ cluster, clean: clean.machine, disks: [a.disk, b.disk], watch });
     // Now ask the attacker's own computer about the same files. What it does not own up to is hidden.
     const paths = [...found.added, ...found.changed].map((f) => f.path);
     let hidden = [], unasked;

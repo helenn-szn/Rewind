@@ -3,11 +3,11 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkpoints } from "./guard.mjs";
 import { sleep } from "./cluster.mjs";
-import { look } from "./disk.mjs";
+import { compare, look } from "./disk.mjs";
 const PROGRAM = readFileSync(new URL("../inside/prove.py", import.meta.url), "utf8");
 const middle = (a) => Math.round(a.toSorted((x, y) => x - y)[Math.floor(a.length / 2)]);
 
-export async function prove({ cluster, directory, copies = 5, saves = 100, say = console.log, patience = 20000, disk: read = look }) {
+export async function prove({ cluster, directory, copies = 5, saves = 100, say = console.log, patience = 20000, disk: read = look, compare: differ = compare }) {
   const { client } = cluster, rows = [], ours = { machine: new Set(), point: new Set(), network: new Set(), disk: new Set() }, open = new Map(), points = [];
   const check = (what, ok, detail = "") => { rows.push({ what, ok: Boolean(ok), detail }); say(`  ${ok ? "PASS" : "FAIL"}  ${what}${detail ? `: ${detail}` : ""}`); return ok; };
   const clock = async (f) => { const t = performance.now(), r = await f(); return [r, performance.now() - t]; };
@@ -47,6 +47,13 @@ export async function prove({ cluster, directory, copies = 5, saves = 100, say =
     const again = await copy(moment), [m, d, o] = [await inside(again, "ask"), await sh(again, LOOK), await inside(first, "ask")];
     check("the save itself did not change, nor did the machine it came from", m.note === "as saved" && d === "customers" && o.note === "as saved");
     await drop(again);
+    const own = { cluster, watch: (kind, id) => ours[kind].add(id) }, early = await client.disk.copy(moment.disks.boot, {}, { wait: true }); ours.disk.add(early.id);
+    try {
+      await sh(first, "echo later > /root/after-the-save; sync"); const later = await save(first), clean = await copy(moment);
+      const same = await differ({ ...own, clean: clean.machine, disks: [early, moment.disks.boot] }), moved = await differ({ ...own, clean: clean.machine, disks: [moment.disks.boot, later.disks.boot] });
+      check("two copies of the save's disk, one from before the machine wrote on and one from after, are the same", same.files > 0 && !same.added.length && !same.changed.length && !same.removed.length, `${same.files} files compared`);
+      check("the disk of the next save has what was written", moved.added.some((f) => f.path === "/root/after-the-save" && f.text === "later\n")); await drop(clean);
+    } finally { await client.disk.remove(early).catch(() => {}); }
 
     say("\n3. No way out, and no way to each other");
     const shared = await client.network.create({ name: "rewind-net", labels: { app: "rewind", role: "prove" } }); ours.network.add(shared.id);
@@ -57,6 +64,9 @@ export async function prove({ cluster, directory, copies = 5, saves = 100, say =
     const r = await inside(alone, "reach", there, ...net), shut = (x) => x.startsWith("blocked");
     check("virtax alone: a copy on its own network cannot reach them", control && shut(r[there]), r[there]);
     check("virtax alone: nor the internet, nor look up a name", net.every((t) => shut(r[t])));
+    const doors = await Promise.all(all.map(async (c) => `${await address(c)}:7777`));
+    const knocked = await Promise.all(all.map((c, i) => inside(c, "reach", ...doors.filter((_, j) => j !== i))));
+    check(`all ${copies} copies try each other, every way round`, copies > 1 && knocked.every((k) => Object.keys(k).length === copies - 1 && Object.values(k).every(shut)), `${copies * (copies - 1)} tries, none got through`);
     if (cluster.guarded) {
       const g = await inside(all[0], "reach", there, two, ...net); await sleep(500);
       const told = (host, port) => all[0].tried.some((t) => (t.to === host && t.port === port) || t.name === host);
