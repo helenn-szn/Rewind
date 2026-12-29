@@ -39,6 +39,8 @@ As the attacker (`ssh -p 2222 root@127.0.0.1`, password `admin`), paste the prog
 | Command | |
 | --- | --- |
 | `./rewind up` | Set the trap |
+| `./rewind up company` | Set the trap with a company of three computers for each attacker |
+| `./rewind company` | Prove that three computers can be saved at one instant and go on together |
 | `./rewind list` | List the saved moments |
 | `./rewind open 1 3` | Open attacker 1's computer at moment 3, in this terminal |
 | `./rewind prove` | Prove that copies are the same, separate, shut in, and leave nothing behind |
@@ -62,6 +64,25 @@ On one boxd machine (16 vCPU, 32 GB, itself a virtual machine), virtax 0.1.25, 2
 
 
 
+## A whole company
+
+`./rewind up company` gives each attacker three computers on a network of their own: a website, a database and a backup, passing numbered payments on to each other all the time. A key left on the website opens the other two, so an attacker can go from one to the next (`ssh pay-db-01`). The guard lets them, tells of every move, and still stops everything else.
+
+After every command all three are paused, saved and let go together, so a moment is the whole company at one instant. *Open the company* brings all three back alive, on a new network and at new addresses, still at work, and the terminal can go from one to another.
+
+`./rewind company` tries it on real machines. On our boxd machine, 29 December 2026: **10 of 10 passed**.
+
+| Check | What we saw |
+| --- | --- |
+| Five saves while payments went on | Held still for 65 to 74 ms. No payment lost |
+| Five copies of the company | In each, the three agreed and payments went on. 502 to 600 ms for three machines |
+| The same, saved one after another (the control) | Torn: the database had confirmed payment 28,445 and had only 28,025 |
+| One company reaching another | Timed out |
+| Going from the website to the database | Let through and told. From there the internet was still stopped, and told |
+| A file left on the database, then deleted | There again in the rewound company |
+
+Each attacker then takes three machines, so our server holds about nine at once.
+
 ## Who stops a packet
 
 ```mermaid
@@ -71,7 +92,7 @@ flowchart LR
   end
   subgraph host["The host, out of the attacker's reach"]
     T[The machine's tap] --> G["1. Rewind's guard<br/>eBPF, tcx, attached first"]
-    G -- "only ARP and DHCP" --> V["2. virtax's own program<br/>eBPF, tcx, last"]
+    G -- "ARP, DHCP, and its own company" --> V["2. virtax's own program<br/>eBPF, tcx, last"]
     G -. "tells what was tried" .-> L[Timeline]
   end
   A --> T
@@ -115,6 +136,7 @@ On our boxd machine, 29 December 2026: **23 of 23 passed**.
 | | |
 | --- | --- |
 | [`src/cluster.mjs`](src/cluster.mjs) | All that is asked of virtax: fork, capture, separate networks, clean-up |
+| [`src/company.mjs`](src/company.mjs), [`inside/company.py`](inside/company.py) | The company of three, and the payments that show whether a save is whole |
 | [`src/receptionist.mjs`](src/receptionist.mjs) | The SSH front door. It turns keystrokes into commands and saves after each |
 | [`guard/`](guard) | The eBPF program and its loader |
 | [`src/web.mjs`](src/web.mjs), [`web/`](web) | The timeline, over one WebSocket |
