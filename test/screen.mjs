@@ -1,5 +1,5 @@
 // Shows the screen with a pretend virtax and real SSH visits, for looking at and for a browser test.
-import { spawn } from "node:child_process"; import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
+import { spawn, spawnSync } from "node:child_process"; import { mkdtempSync, rmSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
 import ssh2 from "ssh2"; import { control } from "virtax/testing";
 import { Cluster, sleep } from "../src/cluster.mjs"; import { Record } from "../src/record.mjs"; import { openDoor } from "../src/receptionist.mjs"; import { openScreen } from "../src/web.mjs";
 process.env.VIRTAX_API = "api.virtax.example"; process.env.VIRTAX_API_KEY = "k"; process.env.REWIND_GUARD = "off";
@@ -19,6 +19,12 @@ const before = cluster.run; cluster.run = async (m, c, o) => c.length === 1 ? { 
 const plainRun = cluster.run, copied = cluster.copy.bind(cluster), when = new Map();
 cluster.copy = async (p, r, l, w) => { const c = await copied(p, r, l, w); when.set(c.machine.id, Number(l?.moment)); return c; };
 cluster.run = async (m, c, o) => c[0] === "timeout" ? (await sleep(250), { code: 0, err: "", out: `customers.csv\n${when.get(m.id) >= 5 ? "loot.txt\n" : ""}` }) : plainRun(m, c, o);
+// "Search the memory" is the real program on this computer, where a script of ours holds stolen words and has no file.
+const memory = (input) => { const r = spawnSync(new URL("../inside/memory", import.meta.url).pathname, { input, maxBuffer: 1 << 28 }); return { code: r.status, out: String(r.stdout), err: String(r.stderr) }; }, first = memory("\n");
+writeFileSync(join(directory, "p.csv"), "id,name,card_token,amount\n1,Ada Example,tok-made-up-0001,120000\n2,Bola Example,tok-made-up-0002,87500\n"); writeFileSync(join(directory, ".sync"), "import time\nstolen = open('p.csv').read()\ntime.sleep(900)\n");
+const ghost = spawn("python3", [".sync"], { cwd: directory }); process.on("exit", () => ghost.kill()); await sleep(600); rmSync(join(directory, ".sync"));
+const lastCopy = cluster.copy.bind(cluster), clean = new Set(), lastRun = cluster.run; cluster.copy = async (p, ...r) => { const c = await lastCopy(p, ...r); if (/start/.test(p.labels?.role)) clean.add(c.machine.id); return c; };
+cluster.run = async (m, c, o) => c.length === 1 && o?.input ? (await sleep(500), clean.has(m.id) ? first : memory(o.input)) : lastRun(m, c, o);
 const screen = await openScreen({ cluster, record, port: 7700 });
 console.log(screen.link);
 if (process.argv[2] !== "empty") {

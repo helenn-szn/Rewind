@@ -9,3 +9,5 @@ clang -O2 -g -Wall -target bpf -I/usr/include/$(uname -m)-linux-gnu -c guard.bpf
 gcc -O2 -Wall -o guard guard.c -lbpf -lelf -lz
 # The small program that has a copy write out its disk: see inside/settle.c.
 gcc -Os -Wall -static -nostdlib -ffreestanding -fno-stack-protector -o ../inside/settle ../inside/settle.c
+# The one that tells what runs and what its programs hold in memory: see inside/memory.c.
+gcc -O2 -Wall -static -o ../inside/memory ../inside/memory.c

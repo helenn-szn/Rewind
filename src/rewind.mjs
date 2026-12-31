@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// rewind up [company] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company | clean [--saves]
+// rewind up [company] [guest] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company | clean [--saves]
 import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { hostname, release } from "node:os";
+import { randomBytes } from "node:crypto";
 import { Cluster } from "./cluster.mjs";
 import { Record } from "./record.mjs";
 import { openDoor } from "./receptionist.mjs";
@@ -18,12 +19,16 @@ async function up() {
   for (const p of [Number(process.env.REWIND_PORT ?? 2222), Number(process.env.REWIND_SCREEN ?? 7700)]) if (p && (await taken(p))) throw new Error(`A trap is already running here (port ${p} is taken). Stop it with Ctrl+C in its own window, or, if that window is gone, with:\n\n  pkill -INT -f '[r]ewind.mjs up'\n\nThen wait a few seconds and set the trap again.`);
   const cluster = await Cluster.open();
   for (const l of await cluster.clean()) console.log(`left over: ${l}`);
-  const whole = rest[0] === "company", made = whole ? { company: await Company.start(cluster, console.log) } : (console.log("Preparing the fake server..."), { start: await cluster.start() });
-  const door = await openDoor({ cluster, record, directory, ...made, port: Number(process.env.REWIND_PORT ?? 2222) });
+  const whole = rest.includes("company"), guests = rest.includes("guest") && { password: randomBytes(12).toString("base64url"), most: 2, minutes: 30 };
+  if (guests && !cluster.guarded) throw new Error("The guard is off (REWIND_GUARD=off), so no guest from the internet is let in.");
+  const made = whole ? { company: await Company.start(cluster, console.log) } : (console.log("Preparing the fake server..."), { start: await cluster.start() });
+  const door = await openDoor({ cluster, record, directory, ...made, port: Number(process.env.REWIND_PORT ?? 2222), ...(guests ? { guests, address: "0.0.0.0" } : {}) });
   const screen = await openScreen({ cluster, record, port: Number(process.env.REWIND_SCREEN ?? 7700) });
-  console.log(`The trap is set${whole ? ", a company of three computers for each attacker" : ""}, on this server only${cluster.guarded ? ", with the guard on every copy" : ". THE GUARD IS OFF (REWIND_GUARD=off)"}.
+  console.log(`The trap is set${whole ? ", a company of three computers for each attacker" : ""}${guests ? "" : ", on this server only"}${cluster.guarded ? ", with the guard on every copy" : ". THE GUARD IS OFF (REWIND_GUARD=off)"}.
 
-Be the attacker, on this server:  ssh -p ${door.port} root@127.0.0.1   (password: admin)
+${guests ? `Give it an address on the internet, in another window here:  boxd machine expose ${door.port}
+Invite your guest:  ssh -p <the port it tells> root@<the name it tells>   (password: ${guests.password})
+At most ${guests.most} are let in at once, and the door shuts by itself after ${guests.minutes} minutes. Take the address away after that:  boxd machine expose ${door.port} --remove` : `Be the attacker, on this server:  ssh -p ${door.port} root@127.0.0.1   (password: admin)`}
 See the screen, from your laptop:  ssh -N -o ServerAliveInterval=10 -o ExitOnForwardFailure=yes -L ${screen.port}:127.0.0.1:${screen.port} ${release().includes("boxd") ? `${hostname()}.boxd` : "<this server>"}
                    and then open:  ${screen.link}
 The link carries the key: keep it to yourself. Stop the trap with Ctrl+C.
@@ -80,5 +85,5 @@ async function proof(asked) {
 }
 async function company() { const cluster = await Cluster.open(); let bad = 1; try { ({ bad } = await tryCompany({ cluster })); } finally { await cluster.close(); } process.exit(bad ? 1 : 0); }
 const commands = { up, company, prove: () => proof(rest[0]), bench: () => bench(rest[0]), list, open: () => open(...rest), clean };
-if (!commands[what]) { console.log("usage: ./rewind up [company] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company | clean [--saves]"); process.exit(2); }
+if (!commands[what]) { console.log("usage: ./rewind up [company] [guest] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company | clean [--saves]"); process.exit(2); }
 try { await commands[what](); } catch (e) { console.error(e.message, e.failure ? JSON.stringify(e.failure) : ""); process.exit(1); }

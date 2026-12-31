@@ -11,13 +11,14 @@ import { WebSocketServer } from "ws";
 import { report } from "./report.mjs";
 import { whatIf } from "./whatif.mjs";
 import { checkDisk } from "./disk.mjs";
+import { searchMemory } from "./memory.mjs";
 import { askEvery } from "./every.mjs";
 import { Company } from "./company.mjs";
 
 const read = (p, as) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), as), M = "node_modules/";
 const MOST_OPEN = 6;
 const shown = ({ data, password, machine, point, points, hosts, ...e }) => (points ? { ...e, computers: Object.keys(points) } : e);
-const wanted = (e) => ["arrived", "command", "saved", "not-saved", "tried", "moved", "left", "what-if", "disk", "asked"].includes(e.kind);
+const wanted = (e) => ["arrived", "command", "saved", "not-saved", "tried", "moved", "left", "what-if", "disk", "memory", "asked"].includes(e.kind);
 
 function page(nonce) {
   const style = read(`${M}@xterm/xterm/css/xterm.css`, "utf8") + read("web/style.css", "utf8").replace(/url\(\/(sans|mono)\.woff2\)/g, (_, f) => `url(data:font/woff2;base64,${read(`web/fonts/${f}.woff2`, "base64")})`);
@@ -77,6 +78,12 @@ export async function openScreen({ cluster, record, port = 7700, say = console.l
       asking = true; say(`checking the disk of attacker ${attacker}, moment ${moment}`);
       try { const r = await checkDisk({ cluster, record, attacker, moment, computer }); say(`disk checked in ${(r.ms / 1000).toFixed(1)} s`); return shown(r); }
       catch (e) { say(`the disk was not checked: ${e.message}`); throw e; } finally { asking = false; }
+    }
+    if (ask === "memory") {
+      if (asking) throw new Error("Another check is running. Wait for it to end.");
+      asking = true; say(`searching the memory of attacker ${attacker}, moment ${moment}`);
+      try { const r = await searchMemory({ cluster, record, attacker, moment, computer, command }); say(`memory searched in ${(r.ms / 1000).toFixed(1)} s`); return shown(r); }
+      catch (e) { say(`the memory was not searched: ${e.message}`); throw e; } finally { asking = false; }
     }
     if (ask === "every") {
       if (asking) throw new Error("Another check is running. Wait for it to end.");

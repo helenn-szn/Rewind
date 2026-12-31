@@ -1,13 +1,15 @@
 // rewind prove: shows, on real machines, that copies of one moment are the same, separate, shut in, and leave nothing behind.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { randomBytes } from "node:crypto";
 import { checkpoints } from "./guard.mjs";
 import { sleep } from "./cluster.mjs";
 import { compare, look } from "./disk.mjs";
+import { search } from "./memory.mjs";
 const PROGRAM = readFileSync(new URL("../inside/prove.py", import.meta.url), "utf8");
 const middle = (a) => Math.round(a.toSorted((x, y) => x - y)[Math.floor(a.length / 2)]);
 
-export async function prove({ cluster, directory, copies = 5, saves = 100, say = console.log, patience = 20000, disk: read = look, compare: differ = compare }) {
+export async function prove({ cluster, directory, copies = 5, saves = 100, say = console.log, patience = 20000, disk: read = look, compare: differ = compare, memory: recall = search }) {
   const { client } = cluster, rows = [], ours = { machine: new Set(), point: new Set(), network: new Set(), disk: new Set() }, open = new Map(), points = [];
   const check = (what, ok, detail = "") => { rows.push({ what, ok: Boolean(ok), detail }); say(`  ${ok ? "PASS" : "FAIL"}  ${what}${detail ? `: ${detail}` : ""}`); return ok; };
   const clock = async (f) => { const t = performance.now(), r = await f(); return [r, performance.now() - t]; };
@@ -37,6 +39,12 @@ export async function prove({ cluster, directory, copies = 5, saves = 100, say =
     check("the same program goes on in every copy, with the same process number", now.every((x) => x.pid === was.pid), `process ${was.pid}, ${middle(took)} ms a copy`);
     check("each has the secret that was only ever in its memory", now.every((x) => x.secret === was.secret));
     check("each still holds open a file that was already deleted", now.every((x) => x.file === was.file && x.file.includes(was.secret)));
+
+    const asked = { cluster, from: start, to: moment, watch: (kind, id) => ours[kind].add(id) }, held = await recall({ ...asked, word: was.secret }), none = await recall({ ...asked, word: randomBytes(12).toString("hex") });
+    const holder = held.programs.find((p) => p.pid === was.pid);
+    check("a search of the save's memory finds the program that holds that secret", holder?.since && holder.found > 0 && holder.holds.some((h) => h.includes(was.secret)), `${Math.round(held.looked / 1048576)} MiB in ${held.ms} ms`);
+    check("and what was in its deleted file", holder?.open.some((o) => o.path === "/tmp/gone" && o.text === was.file));
+    check("and finds a word that is not there in no program", !none.programs.some((p) => p.found));
 
     say("\n2. A change in one is in no other");
     await Promise.all(all.map(async (c, i) => { await inside(c, "ask", "say", `copy ${i}`); await sh(c, `echo ${i} > /root/mine${i === 0 ? "; rm /srv/payments/customers.csv" : ""}`); }));

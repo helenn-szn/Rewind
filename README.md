@@ -17,8 +17,9 @@ Built for the virtax holiday hackathon. It runs on [virtax](https://github.com/b
 5. **The timeline** plays back what the attacker saw. *Open this computer* forks that moment into a live machine with a terminal.
 6. **What if?** forks one moment twice and runs the same command in both: once with no internet, once with a pretend internet that answers every address from inside the copy. Then it compares.
 7. **Check the disk** opens the saved disk on a clean machine and lists what the attacker added, changed or removed. It then asks the attacker's own computer about the same files. What that computer does not list is marked as hidden.
+8. **Search the memory** finds what is on no disk: programs whose file was deleted or never existed, and which program holds a given word, such as a name from the stolen file.
 
-Why the last one matters: in our demo the attacker leaves `updater.py`. Offline it prints `Already up to date.` and does nothing. Given a pretend internet it prints `Update complete.`, and the comparison shows it sent the customer list out.
+Why *What if?* matters: in our demo the attacker leaves `updater.py`. Offline it prints `Already up to date.` and does nothing. Given a pretend internet it prints `Update complete.`, and the comparison shows it sent the customer list out.
 
 ## Run it
 
@@ -43,6 +44,7 @@ As the attacker (`ssh -p 2222 root@127.0.0.1`, password `admin`), paste the prog
 | Command | |
 | --- | --- |
 | `./rewind up` | Set the trap |
+| `./rewind up company guest` | The same, for one invited over the internet: a strong password made for them, two at most at once, shut after 30 minutes |
 | `./rewind up company` | Set the trap with a company of three computers for each attacker |
 | `./rewind company` | Prove that three computers can be saved at one instant and go on together |
 | `./rewind list` | List the saved moments |
@@ -73,6 +75,12 @@ On one boxd machine (16 vCPU, 32 GB, itself a virtual machine), virtax 0.1.25, 2
 ![One question to six saved moments. The answer changed twice: a note appeared after one command and was gone after the next](docs/ask-every-moment.png)
 
 One command is run in a copy of every saved moment of an attack, five copies at a time, each with its guard. Moments that say the same are put together, so what is left is where the answer changed: when a file first appeared, or when a setting was altered. On our server, six moments were asked in 1.7 s, and a file that was there for one step only was found. It is like searching a night of camera film by asking, not by watching. The copies answer with their own tools, so what an attacker hides from those stays hidden here: *Check the disk* is for that.
+
+## Search the memory
+
+A save holds the memory as well as the disk. An attacker can start a program, delete its file and let it run on: the disk then shows nothing. [`demo/ghost.py`](demo/ghost.py) does that, with the stolen payments in its memory.
+
+The search opens a guarded copy of the moment and puts one small static program of ours in it, [`inside/memory.c`](inside/memory.c). That asks the kernel, through a view of `/proc` of its own, so a changed `ps`, a preloaded library or something mounted over `/proc` does not stand in the way. It tells which programs run although their file is gone, came through a pipe, live in memory only, are hidden from the computer's own list, or hold code that came from no file. What already ran before the attacker came is known from the first save, and is not blamed on them. Give it a word and it reads the memory of every program for it, as plain text and as UTF-16.
 
 ## A whole company
 
@@ -114,7 +122,7 @@ flowchart LR
 
 `./rewind prove` runs on real machines and exits with an error if any check fails:
 
-1. Five copies of one moment run at once. Each goes on with the same process, a secret that was only ever in memory, and an open file that was already deleted.
+1. Five copies of one moment run at once. Each goes on with the same process, a secret that was only ever in memory, and an open file that was already deleted. A search of the save's memory must find that secret in that process, and what was in the deleted file.
 2. Each copy changes its memory and disk. No other copy sees it, nor does the save. A copy of the save's disk made before the first machine wrote on, and one made after, must hold the same files, while the next save has the new one.
 3. Two machines on one network reach each other, which shows the test works. A copy on its own network reaches neither them nor the internet, first with virtax alone and then with the guard, which must also have told of every try. All five copies also try each other, 20 ways.
 4. A machine is told to switch off while a save of it is under way. The save must be whole or not there.
@@ -153,6 +161,7 @@ On our boxd machine, 29 December 2026: **23 of 23 passed**.
 | [`src/whatif.mjs`](src/whatif.mjs), [`inside/`](inside) | The two copies, the pretend internet and the comparison |
 | [`src/every.mjs`](src/every.mjs) | Asking every moment |
 | [`src/disk.mjs`](src/disk.mjs), [`inside/disk.py`](inside/disk.py) | Reading a saved disk from outside |
+| [`src/memory.mjs`](src/memory.mjs), [`inside/memory.c`](inside/memory.c) | Searching the memory of a moment |
 | [`src/report.mjs`](src/report.mjs) | A report that stands alone and runs no script |
 | [`src/prove.mjs`](src/prove.mjs) | The proof |
 
@@ -167,11 +176,12 @@ Some choices worth knowing:
 
 ## What it does not do
 
-- It is a prototype. We have only attacked it ourselves, and the front door listens on `127.0.0.1` on purpose. Do not put it on the internet.
+- It is a prototype. We have only attacked it ourselves, and the front door listens on `127.0.0.1` on purpose. Do not open it to strangers: `guest` is for one person you know.
 - virtax keeps up to 64 memory layers for a machine. Past 32 it merges old ones in the background even while saves hold them. A very fast run of commands could outrun it. A save that fails is reported and recorded, not hidden.
 - virtax counts a copy's full 1 GiB when it decides what fits, though a copy takes far less. So our 32 GB server holds just under 30 copies at once, and one more is refused.
 - A careful attacker may notice they are in a virtual machine.
 - The files and programs listed under *What if?* are read inside the copy, so an attacker who prepared for that could mislead them. *Check the disk* does not trust the copy's own tools, but an attacker who changed its kernel could still keep a file from being written out. It covers the disk only: `/tmp` and `/run` are in memory. The commands, saves and stopped traffic are recorded outside.
+- *Search the memory* asks the kernel of the copy, so an attacker who changed that kernel could mislead it. It finds words as they are written: not what is encrypted, nor what lies scattered over several places. It does not look in the files of `/tmp`.
 - The pretend internet answers common TCP ports and DNS. It can name the site a TLS connection asks for, but cannot read it.
 
 ## Tests
@@ -187,7 +197,7 @@ Giving a suspicious visitor their own microVM copy has been studied at the Unive
 
 ## New for this hackathon
 
-All of the code here was written during the hackathon, from 28 December 2026. It uses these packages: `virtax`, `ssh2`, `ws`, `xterm.js`, IBM Plex (fonts) and `libbpf`.
+All of the code here was written during the hackathon, from 28 December 2026. It uses these packages: `virtax`, `ssh2`, `ws`, `xterm.js`, Geist (fonts) and `libbpf`.
 
 ## Licence
 

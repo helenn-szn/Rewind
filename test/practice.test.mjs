@@ -1,6 +1,6 @@
 // The whole visit against the toolkit's pretend virtax: real SSH, real bash on this computer, no real machine.
 import test from "node:test"; import assert from "node:assert/strict";
-import { spawn } from "node:child_process"; import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
+import { spawn, spawnSync } from "node:child_process"; import { mkdtempSync, rmSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
 import ssh2 from "ssh2"; import { control } from "virtax/testing";
 import { Cluster, sleep } from "../src/cluster.mjs"; import { Record } from "../src/record.mjs"; import { openDoor, Typed } from "../src/receptionist.mjs";
 
@@ -38,6 +38,17 @@ test("two attackers, separate copies, a save per command, and a rewind", { timeo
   await cluster.close(); await pretend.close();
 });
 
+test("a guest from the internet needs their own password, few get in, and the door shuts itself", { timeout: 30000 }, async () => {
+  const pretend = await control({ exec: () => ({ output: "", code: 0 }) }), directory = mkdtempSync(join(tmpdir(), "rt-")), cluster = await Cluster.open(), record = new Record(directory);
+  cluster.shell = async () => { let end; const over = new Promise((r) => (end = r)); return { output: (async function* () { yield Buffer.from("$ "); await over; })(), write: async () => {}, resize: async () => {}, close: async () => end() }; };
+  const door = await openDoor({ cluster, record, directory, start: await cluster.start(), port: 0, say: () => {}, guests: { password: "only-for-helen-91", most: 1, minutes: 0.08 } }), open = [];
+  const come = (password) => new Promise((ok, no) => { const c = new ssh2.Client(); open.push(c); c.on("ready", () => c.shell(() => ok(c))).on("error", no).on("close", () => no(new Error("shut"))).connect({ host: "127.0.0.1", port: door.port, username: "root", password }); });
+  await assert.rejects(come("admin")); const c = await come("only-for-helen-91"), left = new Promise((r) => c.on("close", r)); await sleep(500);
+  await assert.rejects(come("only-for-helen-91")); assert.equal(record.all().filter((e) => e.kind === "arrived").length, 1); assert.ok(!JSON.stringify(record.all()).includes("only-for-helen"));
+  await left; await assert.rejects(come("only-for-helen-91")); // its time is over
+  for (const x of open) x.end(); await sleep(400); await door.close(); await cluster.clean({ saves: true }); await cluster.close(); await pretend.close();
+});
+
 test("the proof passes on machines that keep apart, and fails on ones that do not", { timeout: 60000 }, async () => {
   const { prove } = await import("../src/prove.mjs");
   for (const broken of [false, "memory shared", "network open", "network left"]) {
@@ -67,7 +78,8 @@ test("the proof passes on machines that keep apart, and fails on ones that do no
     };
     const disk = async ({ to }) => { const x = saved.get(to.id); return { files: 9, ms: 5, added: x.lied ? [{ path: "/root/kept-secret.txt", size: 7, text: "stolen\n" }] : [], changed: [{ path: "/usr/bin/ls", size: 60 }], removed: [], hidden: ["/root/kept-secret.txt"] }; };
     const compare = async ({ disks: [a, b] }) => { const last = (await client.point.list()).find((x) => x.disks.boot === (b.id ?? b)), wrote = saved.get(last?.id)?.after; return { files: 9, added: wrote ? [{ path: "/root/after-the-save", text: "later\n" }] : [], changed: [], removed: [] }; };
-    const said = [], { bad, rows } = await prove({ cluster, disk, compare, directory: mkdtempSync(join(tmpdir(), "rt-")), saves: 6, patience: 600, say: (l) => said.push(l) });
+    const memory = async ({ to, word }) => { const x = saved.get(to.id), has = word === x.secret; return { looked: 1e6, ms: 5, programs: [{ pid: x.pid, since: true, found: has ? 1 : 0, holds: has ? [`k ${word}`] : [], open: [{ path: "/tmp/gone", text: x.file }] }] }; };
+    const said = [], { bad, rows } = await prove({ cluster, disk, compare, memory, directory: mkdtempSync(join(tmpdir(), "rt-")), saves: 6, patience: 600, say: (l) => said.push(l) });
     if (process.env.V) console.log(broken, said.join("\n"));
     const wrong = rows.filter((r) => !r.ok).map((r) => r.what).join("; ");
     if (!broken) assert.equal(wrong, ""); else assert.match(wrong, { "memory shared": /memory: each copy/, "network open": /cannot reach them/, "network left": /nothing/ }[broken]);
@@ -88,6 +100,29 @@ test("the disk check opens both saves on a clean machine and marks what is hidde
   assert.deepEqual(d.hidden, ["/root/x"]); assert.equal(d.added.length, 2); assert.equal(written.length, 2); assert.equal(new Set(asked).size, 3);
   assert.equal((await client.machine.list()).length, 0); assert.equal((await client.point.list()).length, before); assert.equal((await client.network.list()).length, 0); void had;
   await cluster.close(); await pretend.close();
+});
+
+test("the memory search tells what is odd, what is new and who holds a word", async () => {
+  const { around, odd, searchMemory } = await import("../src/memory.mjs"), h = (s) => Buffer.from(s).toString("hex");
+  assert.equal(around(Buffer.from("\0\x01junk\0\0id,Ada,1\n2,Bola\0\0tail"), 11, 3), "id,Ada,1\n2,Bola"); assert.equal(around(Buffer.from("\0\0the Ada x\0\0", "utf16le"), 12, 6, true), "the Ada x");
+  const p = { exe: h("/usr/bin/x"), codeBytes: 0 }; assert.deepEqual(odd(p), []); assert.deepEqual(odd({ ...p, gone: true }), ["file-gone"]); assert.deepEqual(odd({ ...p, gone: true }, { gone: true }), []);
+  assert.deepEqual(odd({ exe: h("/memfd:a (deleted)"), gone: true, script: 2, hidden: true, codeBytes: 4096 }, { codeBytes: 1 }), ["memory-only", "piped", "hidden", "code"]);
+  if (process.arch !== "x64") return;
+  // The real program, on this computer: a script that took a word into its memory and whose file is gone.
+  const dir = mkdtempSync(join(tmpdir(), "rt-")), word = `stolen-${Math.random().toString(36).slice(2)}`; writeFileSync(join(dir, "loot"), `1,${word}\n`); writeFileSync(join(dir, "g.py"), "import time\nd = open('loot').read()\nprint('ok', flush=True)\ntime.sleep(60)\n");
+  const pretend = await control({ exec: () => ({ output: "", code: 0 }) }), cluster = await Cluster.open(), { client } = cluster, start = await cluster.start(), record = new Record(dir); let ghost;
+  const copied = cluster.copy.bind(cluster), of = new Map(); cluster.copy = async (q, ...r) => { const c = await copied(q, ...r); of.set(c.machine.id, q.id); return c; };
+  client.machine.fs.write = async () => {}; const tool = (input) => { const r = spawnSync(new URL("../inside/memory", import.meta.url).pathname, { input, maxBuffer: 1 << 28 }); return { code: r.status, out: String(r.stdout), err: String(r.stderr) }; }, first = tool("\n");
+  cluster.run = async (m, c, o) => { assert.ok(!o.input.includes(word)); return of.get(m.id) === start.id ? first : tool(o.input); };
+  const m = (await cluster.copy(start, "attacker")).machine, point = (await cluster.save(m, { attacker: "1", moment: "1" })).id; await cluster.remove(m); record.add({ kind: "saved", attacker: 1, moment: 1, point });
+  try {
+    ghost = spawn("python3", ["g.py"], { cwd: dir }); await new Promise((r) => ghost.stdout.once("data", r)); rmSync(join(dir, "g.py")); rmSync(join(dir, "loot"));
+    const d = await searchMemory({ cluster, record, attacker: 1, moment: 1, command: word }), g = d.programs.find((x) => x.pid === ghost.pid); assert.ok(g, JSON.stringify(d.programs.map((x) => x.command)));
+    assert.ok(g.since && g.why.includes("script-gone") && g.file === "g.py" && g.command === "python3 g.py"); assert.ok(g.holds.some((x) => x === `1,${word}`), JSON.stringify(g.holds));
+    const none = await searchMemory({ cluster, record, attacker: 1, moment: 1, command: "" }); assert.ok(none.programs.some((x) => x.pid === ghost.pid) && none.programs.every((x) => !x.found));
+    for (const bad of ["ab", "x\ny", "y".repeat(201)]) await assert.rejects(searchMemory({ cluster, record, attacker: 1, moment: 1, command: bad }));
+    assert.equal((await client.machine.list()).length + (await client.network.list()).length, 0);
+  } finally { ghost?.kill(); await cluster.close(); await pretend.close(); }
 });
 
 test("a company is saved whole while held still, copied whole, and leaves nothing", { timeout: 60000 }, async () => {

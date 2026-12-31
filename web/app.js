@@ -19,7 +19,7 @@ const called = { web: "the website", db: "the database", backup: "the backup" };
 const moved = (e) => `Went from ${called[e.from]} to ${called[e.into]}${e.port === 22 ? "" : `, port ${e.port}`}.`;
 const reach = (t) => (t.computer && t.computer !== "web" ? `From ${called[t.computer]}: ` : "") + (t.name ? `Looked up ${t.name}. Stopped.` : `Tried to reach ${t.to}${t.port ? ` on port ${t.port}` : ""}. Stopped.`);
 
-let attackers = new Map(), chosen, moment, follow = true, ready = false, live, asking, result, looking, every, poll, computer = "web";
+let attackers = new Map(), chosen, moment, follow = true, ready = false, live, asking, result, looking, every, poll, memory, computer = "web";
 const theme = { background: "#12151d", foreground: "#dfe3ee", cursor: "#5fe3b1", selectionBackground: "#39415a" };
 let term, fit;
 function clear() { term?.dispose(); term = fit = undefined; $("glass").replaceChildren(); }
@@ -41,14 +41,15 @@ function whole() {
 }
 
 function take(e) {
-  if (e.kind === "arrived") attackers.set(e.attacker, { id: e.attacker, at: e.at, inside: true, moments: [], items: [], ifs: [], polls: [], disks: new Map(), tried: 0 });
+  if (e.kind === "arrived") attackers.set(e.attacker, { id: e.attacker, at: e.at, inside: true, moments: [], items: [], ifs: [], polls: [], disks: new Map(), memories: new Map(), tried: 0 });
   const a = attackers.get(e.attacker); if (!a) return;
-  if (e.kind === "saved") { a.moments.push(e); a.items.push(e); if (chosen === a.id && follow && !live) { moment = e.moment; if (!asking && !looking && !every) computer = place(a.id, moment); } }
+  if (e.kind === "saved") { a.moments.push(e); a.items.push(e); if (chosen === a.id && follow && !live) { moment = e.moment; if (!asking && !looking && !every && !memory) computer = place(a.id, moment); } }
   if (e.kind === "tried") { a.tried++; a.items.push(e); }
   if (e.kind === "moved") a.items.push(e);
   if (e.kind === "what-if") a.ifs.push(e);
   if (e.kind === "asked") a.polls.push(e);
   if (e.kind === "disk") a.disks.set(`${e.moment}/${e.computer ?? "web"}`, e);
+  if (e.kind === "memory") a.memories.set(`${e.moment}/${e.computer ?? "web"}`, e);
   if (e.kind === "left") a.inside = false;
 }
 /** Which computer the attacker was on after each thing that happened. An SSH login that is left open moves them there,
@@ -98,9 +99,9 @@ function draw() {
     li.setAttribute("aria-current", e.moment === moment && !result); return li;
   }));
   $("ifs-title").hidden = !a.ifs.length;
-  $("ifs").replaceChildren(...a.ifs.map((e) => { const li = el("li", {}, el("button", { type: "button", onclick: () => { shut(); looking = every = false; moment = e.moment; computer = e.computer ?? "web"; follow = false; result = e; asking = true; draw(); } }, el("time", { textContent: clock(e.at) }), el("code", { textContent: e.command }))); li.setAttribute("aria-current", result === e); return li; }));
+  $("ifs").replaceChildren(...a.ifs.map((e) => { const li = el("li", {}, el("button", { type: "button", onclick: () => { shut(); looking = every = memory = false; moment = e.moment; computer = e.computer ?? "web"; follow = false; result = e; asking = true; draw(); } }, el("time", { textContent: clock(e.at) }), el("code", { textContent: e.command }))); li.setAttribute("aria-current", result === e); return li; }));
   $("polls-title").hidden = !a.polls.length;
-  $("polls").replaceChildren(...a.polls.map((e) => { const li = el("li", {}, el("button", { type: "button", onclick: () => { shut(); asking = result = looking = undefined; every = true; poll = e; computer = e.computer ?? "web"; $("command").value = e.command; draw(); firstChange(); } }, el("time", { textContent: clock(e.at) }), el("code", { textContent: e.command }))); li.setAttribute("aria-current", Boolean(every) && poll === e); return li; }));
+  $("polls").replaceChildren(...a.polls.map((e) => { const li = el("li", {}, el("button", { type: "button", onclick: () => { shut(); asking = result = looking = memory = undefined; every = true; poll = e; computer = e.computer ?? "web"; $("command").value = e.command; draw(); firstChange(); } }, el("time", { textContent: clock(e.at) }), el("code", { textContent: e.command }))); li.setAttribute("aria-current", Boolean(every) && poll === e); return li; }));
   $("report").hidden = false;
   $("steps").querySelector("[aria-current=true]")?.scrollIntoView({ block: "nearest" });
   preview();
@@ -109,19 +110,20 @@ function draw() {
 let previewed;
 async function preview() {
   const m = attackers.get(chosen)?.moments.find((x) => x.moment === moment);
-  for (const [id, on] of [["rec", !asking && !looking && !every && !live], ["every", every], ["disk", looking], ["if", asking]]) $(id).setAttribute("aria-selected", Boolean(on));
+  for (const [id, on] of [["rec", !asking && !looking && !every && !memory && !live], ["every", every], ["disk", looking], ["mem", memory], ["if", asking]]) $(id).setAttribute("aria-selected", Boolean(on));
   if (live) return;
   const all = m?.computers, on = all ? ` of ${called[computer]}` : "";
-  $("act").disabled = !m; $("if").disabled = $("disk").disabled = $("every").disabled = !m; $("act").textContent = all ? "Open the company" : "Open this computer"; document.body.classList.remove("live");
-  $("ask").hidden = !asking && !every; $("both").hidden = !asking && !looking && !every; $("both").classList.toggle("one", Boolean(looking || every)); $("glass").hidden = Boolean(asking || looking || every);
-  $("question").textContent = every ? "One command for every saved moment at once. Where the answer changes is where it happened." : "Run this in two copies of this moment: one with no internet, one with a pretend internet.";
+  $("act").disabled = !m; $("if").disabled = $("disk").disabled = $("mem").disabled = $("every").disabled = !m; $("act").textContent = all ? "Open the company" : "Open this computer"; document.body.classList.remove("live");
+  $("ask").hidden = !asking && !every && !memory; $("both").hidden = !asking && !looking && !every && !memory; $("both").classList.toggle("one", Boolean(looking || every || memory)); $("glass").hidden = Boolean(asking || looking || every || memory);
+  $("question").textContent = memory ? "Which program holds these words in its memory? Even one that is no longer on the disk." : every ? "One command for every saved moment at once. Where the answer changes is where it happened." : "Run this in two copies of this moment: one with no internet, one with a pretend internet.";
   if (every) { clear(); previewed = undefined; $("mode").textContent = `Ask all ${count(attackers.get(chosen).moments.length, "moment")}${on}`; $("after").textContent = ""; return answers(); }
-  const key = m && `${chosen}/${moment}/${looking || asking ? computer : ""}${looking ? "disk" : asking ? "if" : "screen"}`; if (key && previewed === key && !asking && !looking) return; previewed = key;
+  const key = m && `${chosen}/${moment}/${looking || asking || memory ? computer : ""}${looking ? "disk" : memory ? "memory" : asking ? "if" : "screen"}`; if (key && previewed === key && !asking && !looking && !memory) return; previewed = key;
   // Whatever was on the glass belongs to another moment: it goes before anything else happens.
   clear();
   if (!m) { $("mode").textContent = "Waiting for the first save"; $("after").textContent = ""; return note(""); }
   $("after").textContent = m.moment === 1 ? "just after logging in" : `after ${m.why}`;
   if (looking) { $("mode").textContent = `The disk${on}, read from outside`; return shelf(attackers.get(chosen).disks.get(`${moment}/${computer}`)); }
+  if (memory) { $("mode").textContent = `The memory${on},`; return recall(attackers.get(chosen).memories.get(`${moment}/${computer}`)); }
   if (asking) { $("mode").textContent = all ? `What if, on ${called[computer]}` : "What if"; return compare(); }
   $("mode").textContent = "The attacker's screen,"; note("Loading the recording…");
   try {
@@ -151,11 +153,12 @@ async function askAll() {
 /** Shows one of the four views. What if? starts from the command the attacker gave there. */
 function tab(name) {
   if (live) shut();
-  looking = name === "disk"; asking = name === "if"; every = name === "every"; result = poll = undefined; previewed = undefined;
+  looking = name === "disk"; asking = name === "if"; every = name === "every"; memory = name === "mem"; result = poll = undefined; previewed = undefined;
+  if (memory) $("command").value = attackers.get(chosen).memories.get(`${moment}/${computer}`)?.word ?? "";
   if (asking || every) { const m = attackers.get(chosen).moments.find((x) => x.moment === moment); $("command").value = asking && m.moment > 1 && !/^(ssh|exit|logout)\b/.test(m.why) ? m.why : ""; }
-  draw(); if (asking || every) $("command").focus(); if (looking) check();
+  draw(); if (asking || every || memory) $("command").focus(); if (looking) check(); if (memory && !attackers.get(chosen).memories.has(`${moment}/${computer}`)) remember();
 }
-for (const name of ["rec", "every", "disk", "if"]) $(name).onclick = () => tab(name);
+for (const name of ["rec", "every", "disk", "mem", "if"]) $(name).onclick = () => tab(name);
 let running = false;
 function compare() {
   $("run").disabled = running; $("run").textContent = running ? "Running…" : "Run in both";
@@ -196,13 +199,32 @@ async function check() {
   try { const said = await ask("disk", { attacker: at[0], moment: at[1], computer: at[2] }, 180); attackers.get(at[0])?.disks.set(`${at[1]}/${at[2]}`, said); } catch (e) { bad = e.message; }
   checking = undefined; if (!here()) return; if (bad) note(`Could not check the disk: ${bad}`, true); else draw();
 }
+// What our own program read in the memory of a copy.
+const oddly = { "memory-only": "Lives in memory only: it was never a file on the disk", "file-gone": "Still running, but its file was deleted", "script-gone": "Still running, but its file was deleted", piped: "Was given its program through a pipe, not from a file", hidden: "Hidden from the computer's own list of programs", code: "Holds code that came from no file" };
+let recalling;
+function recall(d) {
+  $("run").disabled = Boolean(recalling); $("run").textContent = recalling ? "Searching…" : "Search";
+  if (!d || recalling) { $("both").replaceChildren(); return note(recalling ? "Opening a copy and reading the memory of every program in it." : "Try a name from the stolen file."); }
+  const holding = d.programs.filter((p) => p.found), odd = d.programs.filter((p) => !p.found && p.why.length), rest = d.programs.filter((p) => !p.found && !p.why.length);
+  const one = (p) => el("div", { className: p.why.length || p.found && p.since ? "hot program" : "program" }, el("h4", { textContent: p.command }), ...[...new Set(p.why.map((w) => oddly[w]))].map((w) => el("p", { textContent: w })), ...(p.unread ? [el("p", { textContent: "Its memory could not be read" })] : []),
+    ...p.holds.map((h) => el("pre", { textContent: h })), ...p.open.map((o) => el("div", { className: "file" }, el("code", { textContent: `Holds open a deleted file: ${o.path}  ${count(o.size, "byte")}` }), ...(o.text ? [el("pre", { textContent: o.text })] : []))), el("p", { className: "soft", textContent: `Process ${p.pid}. ${p.since ? "Started after the attacker got in." : "Was running before the attacker got in."}${p.found > p.holds.length ? ` Found ${p.found} times.` : ""}` }));
+  const group = (title, all) => (all.length ? [el("h3", { textContent: title }), ...all.map(one)] : []);
+  $("both").replaceChildren(el("section", {}, ...(d.word ? holding.length ? group(`${count(holding.length, "program holds", "programs hold")} “${d.word}”`, holding) : [el("h3", { textContent: `No program holds “${d.word}”` })] : []), ...group("Running, and odd", odd), ...group("Also started since the attacker got in", rest), ...(!d.word && !d.programs.length ? [el("h3", { textContent: "Nothing new is running" })] : [])));
+  note(`${d.more ? `${d.more} more programs are not listed. ` : ""}${count(d.count, "program")}${d.word ? ` and ${Math.max(1, Math.round(d.looked / 1048576))} MiB` : ""} looked through in ${(d.ms / 1000).toFixed(1)} s, by asking the kernel and none of the attacker's tools.`);
+}
+async function remember() {
+  const at = [chosen, moment, computer], here = () => memory && !live && chosen === at[0] && moment === at[1] && computer === at[2]; if (recalling) return;
+  const command = $("command").value.trim(); recalling = at.join("/"); draw(); let bad;
+  try { const said = await ask("memory", { attacker: at[0], moment: at[1], computer: at[2], command }, 180); attackers.get(at[0])?.memories.set(`${at[1]}/${at[2]}`, said); } catch (e) { bad = e.message; }
+  recalling = undefined; if (!memory || live) return; draw(); if (here()) { $("both").scrollTop = 0; if (bad) note(`Could not search: ${bad}`, true); }
+}
 for (const b of $("computers").querySelectorAll("button")) b.onclick = () => {
   if (b.dataset.computer === computer) return; computer = b.dataset.computer; result = poll = undefined;
   if (live) { live.clear(); send({ go: computer }); }
-  draw(); if (looking) check();
+  draw(); if (looking) check(); if (memory && !attackers.get(chosen).memories.has(`${moment}/${computer}`)) remember();
 };
 $("ask").onsubmit = async (e) => {
-  e.preventDefault(); if (every) return askAll(); const command = $("command").value.trim(); if (!command || running) return;
+  e.preventDefault(); if (memory) return remember(); if (every) return askAll(); const command = $("command").value.trim(); if (!command || running) return;
   const at = [chosen, moment, computer]; running = true; result = undefined; compare(); note("Opening two copies and running it in both. This can take up to a minute.");
   let said, bad;
   try { said = await ask("what-if", { attacker: chosen, moment, command, computer }, 120); } catch (e) { bad = e.message; }
@@ -213,7 +235,7 @@ $("ask").onsubmit = async (e) => {
 const note = (t, bad = false) => { $("note").textContent = t; $("note").className = bad ? "note bad" : "note"; };
 
 function openComputer() {
-  asking = result = looking = every = undefined; $("ask").hidden = $("both").hidden = true; $("glass").hidden = false;
+  asking = result = looking = every = memory = undefined; $("ask").hidden = $("both").hidden = true; $("glass").hidden = false;
   const m = attackers.get(chosen).moments.find((x) => x.moment === moment), t = glass(undefined, true);
   const mine = (live = { number: ++number });
   $("act").disabled = true; $("act").textContent = "Rewinding…"; $("mode").textContent = `Rewinding to ${clock(m.at)}`; note("");
@@ -231,8 +253,8 @@ function openComputer() {
 }
 function shut() { if (live) send({ shut: true }); live = undefined; previewed = undefined; }
 $("act").onclick = () => { if (live) { shut(); draw(); } else openComputer(); };
-function go(n) { if (n === moment && live) return; shut(); asking = result = looking = every = undefined; moment = n; computer = place(chosen, n); follow = n === attackers.get(chosen).moments.at(-1)?.moment; draw(); }
-function pick(id) { if (id === chosen) return; shut(); asking = result = looking = every = poll = undefined; chosen = id; moment = attackers.get(id).moments.at(-1)?.moment; computer = place(id, moment); follow = true; draw(); }
+function go(n) { if (n === moment && live) return; shut(); asking = result = looking = every = memory = undefined; moment = n; computer = place(chosen, n); follow = n === attackers.get(chosen).moments.at(-1)?.moment; draw(); }
+function pick(id) { if (id === chosen) return; shut(); asking = result = looking = every = memory = poll = undefined; chosen = id; moment = attackers.get(id).moments.at(-1)?.moment; computer = place(id, moment); follow = true; draw(); }
 
 // Drag the tape, or use the arrow keys on it.
 const tape = $("tape");

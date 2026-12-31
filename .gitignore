@@ -2,6 +2,7 @@ node_modules/
 data/
 guard/guard
 inside/settle
+inside/memory
 *.o
 *.skel.h
 __pycache__/

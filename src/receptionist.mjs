@@ -1,6 +1,7 @@
 // The front door. It speaks SSH, gives each visitor a private copy, of one computer or of a whole company, and saves
 // that copy after every command.
 import ssh2 from "ssh2";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sleep } from "./cluster.mjs";
@@ -69,9 +70,11 @@ class Visit {
   end() { return this.company ? this.company.remove() : this.cluster.remove(this.machine, this.guard); }
 }
 
-export async function openDoor({ cluster, record, start, company, directory, port = 2222, address = "127.0.0.1", say = console.log, ready = 1 }) {
-  let next = record.nextAttacker(), closing = false;
-  const visits = new Set();
+export async function openDoor({ cluster, record, start, company, directory, port = 2222, address = "127.0.0.1", say = console.log, ready = 1, guests }) {
+  let next = record.nextAttacker(), closing = false, inside = 0;
+  const visits = new Set(), peers = new Set(), key = guests && createHash("sha256").update(guests.password).digest();
+  // For someone invited from the internet: only the password made for them opens, for a short while, and to few at once.
+  const opens = (p) => (guests ? timingSafeEqual(createHash("sha256").update(p).digest(), key) : PASSWORDS.has(p));
   // One computer, or a company of three. A company is given a moment to find each other at their new addresses.
   const make = async () => { if (!company) return cluster.copy(start, "attacker"); const c = await Company.open(cluster, company, "attacker"); await sleep(2500); return { machine: c.machines.web, company: c }; };
   // Copies made ahead, so a visitor never waits for one.
@@ -81,12 +84,14 @@ export async function openDoor({ cluster, record, start, company, directory, por
   const take = async () => { const m = pool.shift(); if (m) { fill(); return m; } return make(); };
 
   const server = new ssh2.Server({ hostKeys: [hostKey(directory)], ident: "OpenSSH_9.2p1 Debian-2+deb12u3" }, (peer, info) => {
-    let visit;
-    peer.on("error", () => {});
+    let visit, wrong = 0;
+    peer.on("error", () => {}); if (guests && peers.size >= 20) return peer.end(); peers.add(peer); peer.on("close", () => peers.delete(peer));
+    const late = guests && setTimeout(() => !visit && peer.end(), 30000); if (late) peer.on("close", () => clearTimeout(late));
     peer.on("authentication", (a) => {
       if (a.method !== "password") return a.reject(["password"]);
-      record.add({ kind: "login-tried", from: info.ip, user: a.username, password: a.password });
-      return PASSWORDS.has(a.password) ? a.accept() : a.reject(["password"]);
+      const right = opens(a.password); if (!guests) record.add({ kind: "login-tried", from: info.ip, user: a.username, password: a.password });
+      if (right && !(guests && inside >= guests.most)) { inside++; peer.on("close", () => inside--); return a.accept(); }
+      a.reject(["password"]); if (guests && (right || ++wrong >= 3)) peer.end();
     });
     const begin = () => (visit ??= (async () => {
       const attacker = next++, from = performance.now(), { machine, guard, company } = await take();
@@ -126,5 +131,6 @@ export async function openDoor({ cluster, record, start, company, directory, por
     peer.on("close", async () => { const v = await visit?.catch(() => {}); if (!v) return; v.over = true; await v.settled(); record.add({ kind: "left", attacker: v.attacker }); say(`attacker ${v.attacker}: left; the saves are kept`); await v.end().catch((e) => say(`attacker ${v.attacker}: copy not removed: ${e.message}`)); visits.delete(v); });
   });
   await new Promise((ok, no) => server.once("error", no).listen(port, address, ok));
-  return { port: server.address().port, async close() { closing = true; server.close(); await filling; for (const v of visits) await v.settled(); for (const g of [...pool, ...visits]) { await g.guard?.off(); for (const o of Object.values(g.company?.guards ?? {})) await o.off(); } } };
+  const shut = guests && setTimeout(() => { say("The door to the internet is shut: its time is over."); server.close(); for (const p of peers) p.end(); }, guests.minutes * 60000);
+  return { port: server.address().port, async close() { closing = true; clearTimeout(shut || undefined); server.close(); await filling; for (const v of visits) await v.settled(); for (const g of [...pool, ...visits]) { await g.guard?.off(); for (const o of Object.values(g.company?.guards ?? {})) await o.off(); } } };
 }
