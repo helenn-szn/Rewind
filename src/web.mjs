@@ -11,12 +11,13 @@ import { WebSocketServer } from "ws";
 import { report } from "./report.mjs";
 import { whatIf } from "./whatif.mjs";
 import { checkDisk } from "./disk.mjs";
+import { askEvery } from "./every.mjs";
 import { Company } from "./company.mjs";
 
 const read = (p, as) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), as), M = "node_modules/";
 const MOST_OPEN = 6;
 const shown = ({ data, password, machine, point, points, hosts, ...e }) => (points ? { ...e, computers: Object.keys(points) } : e);
-const wanted = (e) => ["arrived", "command", "saved", "not-saved", "tried", "moved", "left", "what-if", "disk"].includes(e.kind);
+const wanted = (e) => ["arrived", "command", "saved", "not-saved", "tried", "moved", "left", "what-if", "disk", "asked"].includes(e.kind);
 
 function page(nonce) {
   const font = (f, w) => `data:font/woff2;base64,${read(`${M}@fontsource/ibm-plex-${f}/files/ibm-plex-${f}-latin-${w}-normal.woff2`, "base64")}`;
@@ -77,6 +78,12 @@ export async function openScreen({ cluster, record, port = 7700, say = console.l
       asking = true; say(`checking the disk of attacker ${attacker}, moment ${moment}`);
       try { const r = await checkDisk({ cluster, record, attacker, moment, computer }); say(`disk checked in ${(r.ms / 1000).toFixed(1)} s`); return shown(r); }
       catch (e) { say(`the disk was not checked: ${e.message}`); throw e; } finally { asking = false; }
+    }
+    if (ask === "every") {
+      if (asking) throw new Error("Another check is running. Wait for it to end.");
+      asking = true; say(`asking every moment of attacker ${attacker}: ${command}`);
+      try { const r = await askEvery({ cluster, record, attacker, command, computer }); say(`${r.asked} moments answered in ${(r.ms / 1000).toFixed(1)} s`); return shown(r); }
+      catch (e) { say(`the moments were not asked: ${e.message}`); throw e; } finally { asking = false; }
     }
     if (ask !== "what-if") throw new Error("That is not a question.");
     if (asking) throw new Error("Another check is running. Wait for it to end.");

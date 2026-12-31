@@ -117,6 +117,21 @@ test("a company's own payments are not taken for the tried program's doing", asy
   assert.ok(ownWork(hosts, "db")({ to: "10.64.0.2", port: 8730 })); assert.ok(!ownWork(hosts, "backup")({ to: "10.64.0.4", port: 5432 })); assert.ok(!ownWork(undefined, "web")({ to: "10.64.0.4", port: 5432 }));
 });
 
+test("every moment is asked at once, in order, and the change is found", { timeout: 60000 }, async () => {
+  const { askEvery, runs } = await import("../src/every.mjs"), pretend = await control({ exec: () => ({ output: "", code: 0 }) }), cluster = await Cluster.open(), { client } = cluster, start = await cluster.start();
+  const record = new Record(mkdtempSync(join(tmpdir(), "rt-"))), m = (await cluster.copy(start, "attacker")).machine; record.add({ kind: "arrived", attacker: 1 });
+  for (let i = 1; i <= 12; i++) record.add({ kind: "saved", attacker: 1, moment: i, why: `step ${i}`, point: (await cluster.save(m, { attacker: "1", moment: String(i) })).id });
+  await cluster.remove(m); let open = 0, most = 0; const copy = cluster.copy.bind(cluster), at = new Map();
+  cluster.copy = async (p, r, l) => { const c = await copy(p, r, l); at.set(c.machine.id, Number(l.moment)); most = Math.max(most, ++open); return c; };
+  cluster.run = async (x, c) => { const n = at.get(x.id); await new Promise((r) => setTimeout(r, (13 - n) * 8)); open--; if (n === 9) throw new Error("no answer"); assert.equal(c.at(-1), "ls /root"); return { code: 0, out: n < 5 ? "a\n" : "a\nloot\n", err: "" }; };
+  const r = await askEvery({ cluster, record, attacker: 1, command: "ls /root" });
+  assert.deepEqual(r.runs.map((x) => [x.from, x.to, x.count, x.failed ?? x.output]), [[1, 4, 4, "a\n"], [5, 8, 4, "a\nloot\n"], [9, 9, 1, "no answer"], [10, 12, 3, "a\nloot\n"]]);
+  assert.ok(most > 1 && most <= 5, `${most} at once`); assert.equal((await client.machine.list()).length + (await client.network.list()).length, 0);
+  await assert.rejects(askEvery({ cluster, record, attacker: 1, command: " " })); await assert.rejects(askEvery({ cluster, record, attacker: 7, command: "ls" }), /no moments/);
+  assert.equal(runs([{ moment: 1, code: 0, output: "" }, { moment: 2, code: 1, output: "" }]).length, 2);
+  await cluster.close(); await pretend.close();
+});
+
 test("a comparison puts what differs first and drops nothing", async () => {
   const { telling } = await import("../src/whatif.mjs"), py = "/usr/local/lib/python3.13/json/__pycache__/x.cpython-313.pyc";
   assert.deepEqual(telling(["/root/.done", "/tmp/a", py], ["/tmp/a"]), { only: ["/root/.done"], rest: ["/tmp/a", py] });

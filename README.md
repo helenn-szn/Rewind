@@ -64,6 +64,10 @@ On one boxd machine (16 vCPU, 32 GB, itself a virtual machine), virtax 0.1.25, 2
 
 
 
+## Ask every moment
+
+One command is run in a copy of every saved moment of an attack, five copies at a time, each with its guard. Moments that say the same are put together, so what is left is where the answer changed: when a file first appeared, or when a setting was altered. It is like searching a night of camera film by asking, not by watching. The copies answer with their own tools, so what an attacker hides from those stays hidden here: *Check the disk* is for that.
+
 ## A whole company
 
 `./rewind up company` gives each attacker three computers on a network of their own: a website, a database and a backup, passing numbered payments on to each other all the time. A key left on the website opens the other two, so an attacker can go from one to the next (`ssh pay-db-01`). The guard lets them, tells of every move, and still stops everything else.
@@ -141,6 +145,7 @@ On our boxd machine, 29 December 2026: **23 of 23 passed**.
 | [`guard/`](guard) | The eBPF program and its loader |
 | [`src/web.mjs`](src/web.mjs), [`web/`](web) | The timeline, over one WebSocket |
 | [`src/whatif.mjs`](src/whatif.mjs), [`inside/`](inside) | The two copies, the pretend internet and the comparison |
+| [`src/every.mjs`](src/every.mjs) | Asking every moment |
 | [`src/disk.mjs`](src/disk.mjs), [`inside/disk.py`](inside/disk.py) | Reading a saved disk from outside |
 | [`src/report.mjs`](src/report.mjs) | A report that stands alone and runs no script |
 | [`src/prove.mjs`](src/prove.mjs) | The proof |

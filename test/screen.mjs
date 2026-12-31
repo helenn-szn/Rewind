@@ -16,6 +16,9 @@ process.on("exit", () => holders.forEach((h) => h.kill()));
 // "Check the disk" gets an answer of the kind a server gives.
 cluster.client.machine.fs.write = async () => {};
 const before = cluster.run; cluster.run = async (m, c, o) => c.length === 1 ? { code: 42, out: "" } : c[1] === "-I" ? (await sleep(800), { out: JSON.stringify({ files: 6312, more: 0, removed: ["/var/backups/customers-2026-12-27.csv"], added: [{ path: "/root/kept-secret.txt", size: 7, text: "stolen\n" }, { path: "/srv/payments/loot.txt", size: 88, text: "id,name,balance\n<img src=x onerror=alert(1)>\n" }], changed: [{ path: "/usr/bin/ls", size: 71, text: "#!/bin/sh\n/usr/bin/ls.real \"$@\" | grep -v kept-secret\n" }] }) }) : c.at(-1).includes("admit to having") ? { out: JSON.stringify(["/srv/payments/loot.txt", "/usr/bin/ls"]) } : before(m, c, o);
+const plainRun = cluster.run, copied = cluster.copy.bind(cluster), when = new Map();
+cluster.copy = async (p, r, l, w) => { const c = await copied(p, r, l, w); when.set(c.machine.id, Number(l?.moment)); return c; };
+cluster.run = async (m, c, o) => c[0] === "timeout" ? (await sleep(250), { code: 0, err: "", out: `customers.csv\n${when.get(m.id) >= 4 ? "loot.txt\n" : ""}` }) : plainRun(m, c, o);
 const screen = await openScreen({ cluster, record, port: 7700 });
 console.log(screen.link);
 if (process.argv[2] !== "empty") {
