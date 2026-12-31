@@ -5,29 +5,30 @@
 <!--style-->
 <header>
   <h1>Rewind</h1>
+  <nav aria-label="Attackers"><ol id="attackers"></ol></nav>
+  <p class="key" id="key" hidden><span class="k saved">Saved moment</span><span class="k way">Attacker's path</span><span class="k tried">Stopped by the guard</span></p>
   <p id="status" role="status">Connecting…</p>
-  <button id="every" type="button" hidden>Ask every moment</button>
   <button id="report" type="button" hidden>Download report</button>
 </header>
 <main hidden>
-  <nav aria-label="Attackers"><h2>Attackers</h2><ol id="attackers"></ol></nav>
-  <section class="case">
-    <div class="tape" id="tape" role="slider" tabindex="0" aria-label="Moments in this attack" aria-valuemin="1"><div class="ticks" id="ticks"></div><div class="head" id="head"></div></div>
-    <div class="bench">
-      <div class="steps"><ol id="steps" aria-label="What the attacker did"></ol><h2 id="ifs-title" hidden>What if?</h2><ol id="ifs"></ol><h2 id="polls-title" hidden>Asked every moment</h2><ol id="polls"></ol></div>
-      <article class="view" id="view">
-        <div class="bar"><div><p class="mode" id="mode"></p><p class="after" id="after"></p></div><div class="acts"><button id="disk" type="button">Check the disk</button><button id="if" type="button">What if?</button><button id="act" type="button"></button></div></div>
-        <div class="computers" id="computers" role="group" aria-label="Which computer" hidden><button type="button" data-computer="web">Website</button><button type="button" data-computer="db">Database</button><button type="button" data-computer="backup">Backup</button><span id="which"></span></div>
-        <form class="ask" id="ask" hidden>
-          <label for="command" id="question">Run this in two copies of this moment, one with no internet and one with a pretend internet</label>
-          <div><textarea id="command" rows="2" spellcheck="false" maxlength="4000"></textarea><button id="run">Run in both</button></div>
-        </form>
-        <div class="glass" id="glass"></div>
-        <div class="both" id="both" hidden></div>
-        <p class="note" id="note"></p>
-      </article>
-    </div>
+  <section class="map" aria-label="Where the attacker went">
+    <div class="lanes" id="computers" role="group" aria-label="Which computer"><button type="button" data-computer="web">Website</button><button type="button" data-computer="db">Database</button><button type="button" data-computer="backup">Backup</button></div>
+    <div class="tape" id="tape" role="slider" tabindex="0" aria-label="Moments in this attack" aria-valuemin="1"><div class="track" id="track"><div id="path"></div><div id="ticks"></div><div class="head" id="head"><span id="now"></span></div></div></div>
   </section>
+  <div class="bench">
+    <div class="steps"><ol id="steps" aria-label="What the attacker did"></ol><h2 id="polls-title" hidden>Asked every moment</h2><ol id="polls"></ol><h2 id="ifs-title" hidden>What if?</h2><ol id="ifs"></ol></div>
+    <article class="view" id="view">
+      <div class="bar"><div class="tabs" role="tablist"><button id="rec" type="button" role="tab">Recording</button><button id="every" type="button" role="tab">Ask every moment</button><button id="disk" type="button" role="tab">Check the disk</button><button id="if" type="button" role="tab">What if?</button></div><button id="act" type="button"></button></div>
+      <p class="line"><b id="mode"></b> <span id="after"></span></p>
+      <form class="ask" id="ask" hidden>
+        <label for="command" id="question"></label>
+        <div><textarea id="command" rows="1" spellcheck="false" maxlength="4000"></textarea><button id="run"></button></div>
+      </form>
+      <div class="glass" id="glass"></div>
+      <div class="both" id="both" hidden></div>
+      <p class="note" id="note"></p>
+    </article>
+  </div>
 </main>
 <section class="empty" id="empty" hidden>
   <h2>No one has broken in yet</h2>
