@@ -16,27 +16,46 @@ export function outside({ guard }, stretches) {
 }
 /** Where the kernel's code and fixed data lie, as a machine no attacker has been in tells it. */
 export async function layout(cluster, machine) {
-  const r = await cluster.run(machine, ["cat", "/proc/iomem", "/proc/kallsyms"], { timeout: 60 }), stretch = (n) => { const m = new RegExp(`^\\s*([0-9a-f]+)-([0-9a-f]+) : Kernel ${n}$`, "m").exec(r.out); return m && [parseInt(m[1], 16), parseInt(m[2], 16) - parseInt(m[1], 16) + 1]; };
-  const code = stretch("code"), fixed = stretch("rodata"); if (!code?.[0]) throw new Error("the machine does not tell where its kernel lies");
-  const names = [...r.out.matchAll(/^([0-9a-f]{16}) (\w) (\S+)$/gm)].map((m) => [BigInt(`0x${m[1]}`), m[3]]).sort((a, b) => (a[0] < b[0] ? -1 : 1)), start = names.find((n) => n[1] === "_text" || n[1] === "_stext")?.[0];
-  return { code, fixed, names, start };
+  const r = await cluster.run(machine, ["cat", "/proc/iomem", "/proc/kallsyms"], { timeout: 60 }); return places(r.out);
 }
+export function places(said) {
+  const stretch = (n) => { const m = new RegExp(`^\\s*([0-9a-f]+)-([0-9a-f]+) : Kernel ${n}$`, "m").exec(said); return m && [parseInt(m[1], 16), parseInt(m[2], 16) - parseInt(m[1], 16) + 1]; };
+  const code = stretch("code"), fixed = stretch("rodata"); if (!code?.[0] || !fixed?.[0]) throw new Error("the machine does not tell where its kernel lies");
+  const all = [...said.matchAll(/^([0-9a-f]{16}) (\w) (\S+)$/gm)].map((m) => [BigInt(`0x${m[1]}`), m[3], m[2]]), start = all.find((n) => n[1] === "_text" || n[1] === "_stext")?.[0]; if (!start) throw new Error("the machine does not tell the names in its kernel");
+  // The kernel lies in one piece, so what is so far from its start by name is as far from it in memory. The list of
+  // loaded modules begins at `modules`: loading one changes these 16 bytes.
+  const list = all.find((n) => n[1] === "modules" && /[dDbB]/.test(n[2]));
+  return { stretches: [code, fixed, ...(list ? [[code[0] + Number(list[0] - start), 16]] : [])], start, base: code[0], names: all.filter((n) => /[tTwWrR]/.test(n[2])).map((n) => [n[0], n[1]]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)) };
+}
+/** The places where two readings are not the same; those close together count as one. */
 export function differs(a, b, gap = 8) {
-  const all = []; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { const l = all.at(-1); if (l && i - l.to <= gap) l.to = i + 1; else all.push({ at: i, to: i + 1 }); } return all;
+  const all = []; if (a.equals(b)) return all;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { const l = all.at(-1); if (l && i - l.to <= gap) l.to = i + 1; else all.push({ at: i, to: i + 1 }); }
+  return all;
+}
+/** What was changed, by name: of each place, the function or table it is in. */
+export function changes(l, first, now) {
+  const [code, fixed, list] = l.stretches, named = new Set(); let count = 0, module = false;
+  for (const d of differs(first, now)) {
+    if (list && d.at >= code[1] + fixed[1]) { module = true; continue; }
+    const at = l.start + BigInt((d.at < code[1] ? code[0] + d.at : fixed[0] + d.at - code[1]) - l.base); let low = 0, high = l.names.length;
+    while (low < high) { const m = (low + high) >> 1; if (l.names[m][0] <= at) low = m + 1; else high = m; }
+    count++; named.add(l.names[low - 1]?.[1] ?? "?");
+  }
+  return { count, names: [...named], module };
 }
 
-/** A first look, for us: can it be read, how long does it take, and what changes by itself. */
-export async function probe({ cluster, start, points, say = console.log }) {
-  const open = []; const copy = async (p) => { const c = await cluster.copy(p, "kernel"); open.push(c); return c; };
+const before = new Map(); // the kernel as it was before any attacker came, by the save it was read from
+/** Compares the kernel of a copy with the one it had in the first save. Gives { same, bytes, count, names, module }, or
+ *  { unread } with the reason. `copy` is { machine, guard }, `from` the first save it goes on from. */
+export async function checkKernel({ cluster, copy, from, labels, watch = () => {}, read = outside }) {
+  if (!cluster.guarded) return undefined;
   try {
-    const m = await copy(start), l = await layout(cluster, m.machine); say(`code at ${l.code[0].toString(16)}, ${l.code[1] >> 10} KiB; fixed data ${l.fixed ? `at ${l.fixed[0].toString(16)}, ${l.fixed[1] >> 10} KiB` : "not told"}; ${l.names.length} names, first ${l.start?.toString(16)}`);
-    const parts = [l.code, l.fixed].filter(Boolean), from = performance.now(), first = await outside(m, parts); say(`read from outside: ${first.length} bytes in ${Math.round(performance.now() - from)} ms, begins ${first.subarray(0, 16).toString("hex")}, ${first.filter((x) => x === 0).length} zero`);
-    const name = (at) => { const v = l.start + BigInt(at); let i = l.names.findIndex((n) => n[0] > v); i = i < 0 ? l.names.length - 1 : i - 1; return i < 0 ? "?" : `${l.names[i][1]}+${(v - l.names[i][0]).toString(16)}`; };
-    const against = (what, b) => { const d = differs(first, b); say(`\n${what}: ${d.length} places differ`); for (const x of d.slice(0, 14)) say(`  ${x.at < l.code[1] ? "code" : "data"} ${x.at < l.code[1] ? name(x.at) : x.at.toString(16)}  ${first.subarray(x.at, Math.min(x.to, x.at + 12)).toString("hex")} -> ${b.subarray(x.at, Math.min(x.to, x.at + 12)).toString("hex")}${x.to - x.at > 12 ? ` (${x.to - x.at} bytes)` : ""}`); };
-    against("The same machine, read again", await outside(m, parts));
-    const other = await copy(start); against("Another copy of the first save", await outside(other, parts));
-    const TRICK = "mkdir -p /run/t && mount -t tracefs t /run/t && echo 'p:rw/x vfs_read' >> /run/t/kprobe_events && echo 1 > /run/t/events/rw/x/enable && cat /run/t/kprobe_events";
-    const t = await cluster.run(other.machine, ["sh", "-c", TRICK]); against(`That copy, after changing its kernel on purpose (${t.code ? `it did not work: ${t.err.trim()}` : t.out.trim()})`, await outside(other, parts));
-    for (const [what, p] of points) against(what, await outside(await copy(p), parts));
-  } finally { for (const c of open) await cluster.remove(c.machine, c.guard).catch(() => {}); }
+    if (!before.has(from.id)) before.set(from.id, (async () => {
+      const c = await cluster.copy(from, "kernel", labels); watch("machine", c.machine.id); for (const d of (await cluster.client.machine.get(c.machine)).devices ?? []) d.kind === "net" ? watch("network", d.network) : watch("disk", d.disk);
+      try { const l = await layout(cluster, c.machine); return { l, first: await read(c, l.stretches) }; } finally { await cluster.remove(c.machine, c.guard).catch(() => {}); }
+    })().catch((e) => { before.delete(from.id); throw e; }));
+    const { l, first } = await before.get(from.id), began = performance.now(), now = await read(copy, l.stretches); if (now.length !== first.length) throw new Error("not all of it could be read");
+    const c = changes(l, first, now); return { same: !c.count && !c.module, bytes: now.length, count: c.count, names: c.names.slice(0, 12), module: c.module, ms: Math.round(performance.now() - began) };
+  } catch (e) { return { unread: String(e.message).slice(0, 300) }; }
 }

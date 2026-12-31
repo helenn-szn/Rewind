@@ -34,7 +34,7 @@ func run(at context.Context, bin, tool string, input []byte) (said, error) {
 	at, end := context.WithTimeout(at, 2*time.Minute)
 	defer end()
 	var out, bad bytes.Buffer
-	c := exec.CommandContext(at, filepath.Join(bin, tool))
+	c := exec.CommandContext(at, filepath.Join(bin, tool), "in") // into the machine's own namespaces: see memory.c
 	c.Env, c.Dir, c.Stdin, c.Stdout, c.Stderr = []string{}, "/", bytes.NewReader(input), &out, &bad
 	err := c.Run()
 	var ended *exec.ExitError

@@ -25,6 +25,8 @@ writeFileSync(join(directory, "p.csv"), "id,name,card_token,amount\n1,Ada Exampl
 const ghost = spawn("python3", [".sync"], { cwd: directory }); process.on("exit", () => ghost.kill()); await sleep(600); rmSync(join(directory, ".sync"));
 const lastCopy = cluster.copy.bind(cluster), clean = new Set(), lastRun = cluster.run; cluster.copy = async (p, ...r) => { const c = await lastCopy(p, ...r); if (/start/.test(p.labels?.role)) clean.add(c.machine.id); return c; };
 cluster.run = async (m, c, o) => c.length === 1 && o?.input ? (await sleep(500), clean.has(m.id) ? first : memory(o.input)) : lastRun(m, c, o);
+// A kernel is compared on a server only. Here every other answer says that it was changed, to see both.
+const adds = record.add.bind(record); let turn = 0; record.add = (e) => adds(e.kind === "memory" || e.kind === "disk" ? { ...e, kernel: turn++ % 2 ? { same: true, bytes: 31473432, count: 0, names: [], module: false, ms: 85 } : { same: false, bytes: 31473432, count: 12, names: ["wake_up_new_task", "ttwu_do_activate", "try_to_wake_up", "vfs_read", "__schedule"], module: false, ms: 85 } } : e);
 const screen = await openScreen({ cluster, record, port: 7700 });
 console.log(screen.link);
 if (process.argv[2] !== "empty") {

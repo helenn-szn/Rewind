@@ -2,11 +2,11 @@
 // first and can go on to the others. The three are saved at one instant and copied together, so a moment is a whole
 // company as it was, still at work.
 import { readFileSync } from "node:fs";
-import { sleep } from "./cluster.mjs";
+import { LOCK, MADE as ALL, sleep } from "./cluster.mjs";
 const read = (n) => readFileSync(new URL(`../inside/${n}`, import.meta.url), "utf8");
 const PROGRAM = read("company.py").replace(/^#.*\n/gm, ""), PROVE = read("prove.py");
 export const ROLES = { web: "pay-prod-01", db: "pay-db-01", backup: "pay-backup-01" };
-const names = Object.keys(ROLES), MADE = "1"; // MADE changes when the company does, so that an older one is not used
+const names = Object.keys(ROLES), MADE = ALL["company-start"];
 
 // All invented, like the rest. The key on the website is there to be found.
 const TOOLS = `set -e
@@ -23,6 +23,14 @@ printf 'id,name,card_token,amount\\n1,Ada Example,tok-made-up-0001,120000\\n2,Bo
   backup: `mv /root/.ssh/id_ed25519.pub /root/.ssh/authorized_keys; rm -rf /root/.ssh/id_ed25519 /root/.ssh/config /srv/payments /var/backups/*; mkdir -p /srv/backups
 printf 'made-up backup of the payments database, 28 December 2026\\n' > /srv/backups/payments-2026-12-28.sql`,
 };
+
+/** The first save an attacker's computer goes on from: what is compared with it must be that very one. `sure` is false
+ *  for an attack from before this was written down, which is then compared with the save in use now. */
+export async function startOf({ cluster, record, attacker, computer, whole }) {
+  const began = record.all().find((e) => e.kind === "arrived" && e.attacker === attacker)?.began, id = whole ? began?.[computer] : began?.one;
+  if (id) return { from: await cluster.point(id), sure: true };
+  return { from: whole ? (await Company.start(cluster))[computer] : await cluster.start(), sure: false };
+}
 
 export class Company {
   /** Three machines on a network of their own, each from its own point (`points`: by computer, or one for all). */
@@ -45,7 +53,6 @@ export class Company {
   static async start(cluster, say = () => {}) {
     const { client } = cluster, all = (await client.point.list()).filter((p) => p.ready && p.labels?.role === "company-start" && p.labels.made === MADE), kept = Object.fromEntries(all.map((p) => [p.labels.computer, p]));
     if (names.every((r) => kept[r])) return kept;
-    for (const p of all) await client.point.remove(p).catch(() => {});
     say("Making the company of three computers. This is done once and takes a minute or two...");
     const tools = await cluster.workshop(TOOLS); let c;
     try {
@@ -59,6 +66,7 @@ export class Company {
         (await cluster.launch(c.machines[r], ["python3", "/opt/pay/ledger.py", r], { keep: true, as: "ledger" })).exit?.catch(() => {});
       }
       const [ok, s] = await goesOn(c); if (!ok || story(s)) throw new Error(`the company does not work: ${story(s) || count(s)}`);
+      for (const r of names) { const x = await c.run(r, ["sh", "-c", LOCK]); if (x.code !== 0) throw new Error(`the kernel of ${r} could not be locked: ${x.err}`); }
       return await c.save({ role: "company-start", attacker: "company", moment: "start", made: MADE });
     } finally { await c?.remove(); await client.point.remove(tools).catch(() => {}); }
   }

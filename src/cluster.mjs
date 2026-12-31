@@ -8,6 +8,12 @@ export const HOSTNAME = "pay-prod-01"; // what an attacker sees; copies keep it,
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const text = (bytes) => new TextDecoder().decode(bytes);
 
+/** Which making of the first saves is in use. It changes when they do. Older ones stay for the attacks that began from them. */
+export const MADE = { start: "2", "company-start": "2" };
+/** The last thing done to a machine before its first save: no kernel module can be loaded and no other kernel started
+ *  from then on, until it is switched off, not even by root. virtax's own module is there already. */
+export const LOCK = `cd /proc/sys/kernel && echo 1 > kexec_load_disabled && echo 1 > modules_disabled && test "$(cat kexec_load_disabled modules_disabled | tr -d '\\n')" = 11`;
+
 /** A save holds a machine still for some milliseconds and virtax refuses other work until it goes on: ask again. */
 export async function soon(ask, limit = 15000) {
   for (const from = performance.now(); ; await sleep(5)) {
@@ -58,12 +64,12 @@ export class Cluster {
 
   /** The dressed-up fake server, saved: every attacker's copy starts from this save. */
   async start() {
-    const kept = (await this.client.point.list()).find((p) => p.labels?.app === TAG && p.labels.role === "start");
+    const kept = (await this.client.point.list()).find((p) => p.labels?.app === TAG && p.labels.role === "start" && p.labels.made === MADE.start);
     if (kept) return kept;
     const golden = await this.#machine("golden", await this.client.image.oci(IMAGE));
-    const r = await this.run(golden, ["sh", "-c", DRESS]);
+    const r = await this.run(golden, ["sh", "-c", `${DRESS}\n${LOCK}`]);
     if (r.code !== 0) throw new Error(`the fake server could not be dressed: ${r.err}`);
-    const point = await this.client.machine.capture(golden, { name: `${TAG}-start`, labels: { app: TAG, role: "start" } }, { wait: true });
+    const point = await this.client.machine.capture(golden, { name: `${TAG}-start`, labels: { app: TAG, role: "start", made: MADE.start } }, { wait: true });
     await this.remove(golden); // the save lives on without it
     return point;
   }
@@ -158,7 +164,7 @@ export class Cluster {
     };
     await each("machine", await client.machine.list(), (m) => this.remove(m));
     // An attack is kept. What a proof or a check that was cut short left behind is not.
-    await each("save", (await client.point.list()).filter((p) => saves || (attacks && p.labels?.role === "moment") || /^(prove-|disk-|bench$)/.test(p.labels?.attacker ?? "")), (p) => client.point.remove(p));
+    await each("save", (await client.point.list()).filter((p) => saves || (attacks && (p.labels?.role === "moment" || (p.labels?.role in MADE && p.labels.made !== MADE[p.labels.role]))) || /^(prove-|disk-|bench$)/.test(p.labels?.attacker ?? "")), (p) => client.point.remove(p));
     await each("disk", await client.disk.list({ unused: true }), (d) => client.disk.remove(d));
     await each("network", await client.network.list(), (n) => client.network.remove(n));
     return left;

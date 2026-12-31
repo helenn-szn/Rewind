@@ -3,7 +3,8 @@
 // the save writes that out first, by a program of ours that asks the kernel itself. Its disk is then opened elsewhere.
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { Company } from "./company.mjs";
+import { startOf } from "./company.mjs";
+import { checkKernel } from "./kernel.mjs";
 import { tool } from "./service.mjs";
 const file = (n, as) => readFileSync(new URL(`../inside/${n}`, import.meta.url), as);
 const words = (x, most) => String(x ?? "").slice(0, most);
@@ -20,7 +21,7 @@ export async function compare({ cluster, clean, disks, watch = () => {} }) {
   return json(await cluster.run(clean, ["python3", "-I", "-c", file("disk.py", "utf8"), ...at, "20"], { timeout: 120 }), "the clean machine");
 }
 
-export async function look({ cluster, from, to, labels = {}, watch = () => {} }) {
+export async function look({ cluster, from, to, labels = {}, watch = () => {}, sure = true }) {
   if (!existsSync(new URL("../inside/settle", import.meta.url))) throw new Error("inside/settle is not built: run guard/build.sh");
   const { client } = cluster, began = performance.now(), copies = [], points = [], run = randomBytes(6).toString("hex"); let n = 0;
   const copy = async (point, role) => {
@@ -35,7 +36,7 @@ export async function look({ cluster, from, to, labels = {}, watch = () => {} })
     return { copy: c, disk: p.disks.boot };
   };
   try {
-    const [a, b] = await Promise.all([settled(from), settled(to)]);
+    const [a, b] = await Promise.all([settled(from), settled(to)]), kernel = sure && await checkKernel({ cluster, copy: b.copy, from, labels, watch });
     const clean = await copy(from, "inspector"), found = await compare({ cluster, clean: clean.machine, disks: [a.disk, b.disk], watch });
     // Now ask the attacker's own computer about the same files. What it does not own up to is hidden.
     const paths = [...found.added, ...found.changed].map((f) => f.path);
@@ -43,7 +44,7 @@ export async function look({ cluster, from, to, labels = {}, watch = () => {} })
     try { const shown = new Set(json(await cluster.run(b.copy.machine, ["python3", "-c", file("shown.py", "utf8")], { input: JSON.stringify(paths), timeout: 60 }), "the attacker's computer")); hidden = paths.filter((p) => !shown.has(p)); }
     catch (e) { unasked = words(e.message, 300); }
     const clip = (f) => ({ path: words(f.path, 1000), size: Number(f.size ?? 0), ...(f.text === undefined ? {} : { text: words(f.text, 1500) }) });
-    return { files: Number(found.files), added: found.added.map(clip), changed: found.changed.map(clip), removed: found.removed.map((p) => words(p, 1000)), more: Number(found.more), hidden: hidden.map((p) => words(p, 1000)), ...(unasked ? { unasked } : {}), ms: Math.round(performance.now() - began) };
+    return { ...(kernel ? { kernel } : {}), files: Number(found.files), added: found.added.map(clip), changed: found.changed.map(clip), removed: found.removed.map((p) => words(p, 1000)), more: Number(found.more), hidden: hidden.map((p) => words(p, 1000)), ...(unasked ? { unasked } : {}), ms: Math.round(performance.now() - began) };
   } finally {
     for (const c of copies) await cluster.remove(c.machine, c.guard).catch(() => {});
     for (const p of points) await client.point.remove(p).catch(() => {});
@@ -57,8 +58,8 @@ export function ownHosts(f, hosts) { return Boolean(hosts) && f.path === "/etc/h
 export async function checkDisk({ cluster, record, attacker, moment, computer }) {
   const m = record.moment(attacker, moment); if (!m) throw new Error("There is no such moment.");
   if (m.points && !m.points[computer]) throw new Error("There is no such computer.");
-  const from = m.points ? (await Company.start(cluster))[computer] : await cluster.start(), to = await cluster.point(m.points?.[computer] ?? m.point);
-  const found = await look({ cluster, from, to, labels: { attacker: String(attacker), moment: String(moment) } }), hosts = record.all().find((e) => e.kind === "arrived" && e.attacker === attacker)?.hosts;
+  const { from, sure } = await startOf({ cluster, record, attacker, computer, whole: Boolean(m.points) }), to = await cluster.point(m.points?.[computer] ?? m.point);
+  const found = await look({ cluster, from, sure, to, labels: { attacker: String(attacker), moment: String(moment) } }), hosts = record.all().find((e) => e.kind === "arrived" && e.attacker === attacker)?.hosts;
   const own = found.changed.filter((f) => ownHosts(f, hosts) && !found.hidden.includes(f.path)); found.changed = found.changed.filter((f) => !own.includes(f));
   return record.add({ kind: "disk", attacker, moment, ...(m.points ? { computer } : {}), ...found, ...(own.length ? { own: own.map((f) => f.path) } : {}) });
 }

@@ -118,9 +118,10 @@ static int one(const char *pid, int first, const struct word *words, int kinds) 
 }
 
 /* virtax's init keeps the programs of a machine in a pid and a mount namespace of their own, and its guest services
- * outside. Run as one of those, go in first: process numbers, paths and what is mounted are then those the machine has,
+ * outside. Run as one of those, which is told by the word "in", go in first: process numbers, paths and what is mounted are then those the machine has,
  * while this program's file stays where nothing inside can reach it. The namespace is that of the first process that is
- * number 1 one level down: init made it before anything of the machine ran. Run inside already, there is none. */
+ * number 1 one level down: init made it before anything of the machine
+ * ran. Run inside already, never go in: what is one level down there may be of the attacker's making. */
 static void go_in(void) {
   DIR *d = opendir("/proc"); int world = 0;
   for (struct dirent *x; d && (x = readdir(d)); ) {
@@ -139,8 +140,8 @@ static void go_in(void) {
   if (c) { while (waitpid(c, &how, 0) < 0 && errno == EINTR) ; exit(WIFEXITED(how) ? WEXITSTATUS(how) : 1); }
 }
 
-int main(void) {
-  go_in();
+int main(int count, char **said) {
+  if (count > 1 && !strcmp(said[1], "in")) go_in();
   static char line[2 * WORD + 2]; struct word words[2] = {{{0}, 0}, {{0}, 0}}; int kinds = 0, first = 1; own = getpid();
   for (int i = 0; i < 256; i++) low[i] = i < 128 ? tolower(i) : i;
   if (fgets(line, sizeof line, stdin)) {

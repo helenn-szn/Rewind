@@ -72,6 +72,7 @@ class Visit {
 
 export async function openDoor({ cluster, record, start, company, directory, port = 2222, address = "127.0.0.1", say = console.log, ready = 1, guests }) {
   let next = record.nextAttacker(), closing = false, inside = 0;
+  const starts = company ? Object.fromEntries(Object.entries(company).map(([r, p]) => [r, p.id])) : { one: start.id };
   const visits = new Set(), peers = new Set(), key = guests && createHash("sha256").update(guests.password).digest();
   // For someone invited from the internet: only the password made for them opens, for a short while, and to few at once.
   const opens = (p) => (guests ? timingSafeEqual(createHash("sha256").update(p).digest(), key) : PASSWORDS.has(p));
@@ -98,7 +99,7 @@ export async function openDoor({ cluster, record, start, company, directory, por
       const v = new Visit({ cluster, record, say, attacker, machine, guard, company });
       visits.add(v);
       const ms = Math.round(performance.now() - from);
-      record.add({ kind: "arrived", attacker, from: info.ip, machine: machine.id, ms, ...(company ? { hosts: company.hosts } : {}) });
+      record.add({ kind: "arrived", attacker, from: info.ip, machine: machine.id, ms, began: starts, ...(company ? { hosts: company.hosts } : {}) });
       say(`attacker ${attacker}: in from ${info.ip}, given a private copy in ${ms} ms`);
       v.save("logged in");
       return v;

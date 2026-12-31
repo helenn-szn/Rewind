@@ -167,9 +167,29 @@ test("run from outside the machine's own namespaces, the memory tool goes in and
   if (process.arch !== "x64" || process.getuid?.() !== 0 || spawnSync("unshare", ["--pid", "--mount", "--fork", "--mount-proc", "true"]).status !== 0) return t.skip("needs root");
   const world = spawn("unshare", ["--pid", "--mount", "--fork", "--mount-proc", "bash", "-c", "mount -t tmpfs t /tmp; cd /tmp; echo guest-word-77 > w; tail -f w >/dev/null & A=$!; sleep 0.4; rm w; mkdir e; sleep 9 & mount --bind e /proc/$!; echo $A $!; wait $A"], { stdio: ["ignore", "pipe", "ignore"], detached: true });
   try {
-    const [held, hid] = String(await new Promise((r) => world.stdout.once("data", r))).trim().split(" ").map(Number), r = spawnSync(new URL("../inside/memory", import.meta.url).pathname, { input: "\n", maxBuffer: 1 << 28 }), all = JSON.parse(r.stdout).programs, hex = (s) => Buffer.from(s, "hex").toString();
+    const [held, hid] = String(await new Promise((r) => world.stdout.once("data", r))).trim().split(" ").map(Number), r = spawnSync(new URL("../inside/memory", import.meta.url).pathname, ["in"], { input: "\n", maxBuffer: 1 << 28 }), all = JSON.parse(r.stdout).programs, hex = (s) => Buffer.from(s, "hex").toString();
     assert.equal(all.find((p) => p.pid === 1) && hex(all.find((p) => p.pid === 1).args).startsWith("bash"), true); const p = all.find((x) => x.pid === held); assert.match(hex(p.args), /^tail/); assert.equal(hex(p.open[0].path), "/tmp/w (deleted)"); assert.equal(hex(p.open[0].text), "guest-word-77\n"); assert.equal(all.find((x) => x.pid === hid).hidden, true);
+    const here = JSON.parse(spawnSync(new URL("../inside/memory", import.meta.url).pathname, { input: "\n", maxBuffer: 1 << 28 }).stdout).programs; assert.ok(here.some((p) => p.pid === process.pid)); // not told to go in, it stays: a world below may be of the attacker's making
   } finally { try { process.kill(-world.pid, "SIGKILL"); } catch { /* it has ended */ } }
+});
+
+test("a changed kernel is told from an unchanged one, by the bytes read from outside, and the function is named", async () => {
+  const { places, changes, checkKernel } = await import("../src/kernel.mjs"), said = `00100000-3fffffff : System RAM\n  0f000000-0f000fff : Kernel code\n  0f001000-0f0017ff : Kernel rodata\n  0f002000-0f002fff : Kernel data\n00000000000001f0 A fixed\nffffffff84800000 T _text\nffffffff84800100 T vfs_read\nffffffff84800200 t __schedule\nffffffff84801000 R sys_call_table\nffffffff84802040 d modules\nffffffffc0000000 t vfs_read\t[other]\n`;
+  const l = places(said); assert.deepEqual(l.stretches, [[0xf000000, 0x1000], [0xf001000, 0x800], [0xf002040, 16]]); assert.throws(() => places("00000000-00000000 : Kernel code\n"), /does not tell/);
+  const was = Buffer.alloc(0x1810, 7), now = (...at) => { const b = Buffer.from(was); for (const a of at) b[a] = 0xcc; return b; };
+  assert.deepEqual(changes(l, was, now()), { count: 0, names: [], module: false }); assert.deepEqual(changes(l, was, now(0x104)), { count: 1, names: ["vfs_read"], module: false });
+  assert.deepEqual(changes(l, was, now(0x104, 0x106, 0x2f0, 0x1010, 0x1805)), { count: 3, names: ["vfs_read", "__schedule", "sys_call_table"], module: true });
+  const from = { id: "pnt_kernel_test" }; let made = 0, gone = 0, asked = 0; const cluster = { guarded: true, copy: async () => (made++, { machine: { id: "first" }, guard: {} }), remove: async () => void gone++, run: async () => (asked++, { out: said }), client: { machine: { get: async () => ({ devices: [] }) } } };
+  const read = async (c) => { if (c.no) throw new Error("no such card"); return c.machine.id === "first" ? was : c.bytes; }, look = (copy) => checkKernel({ cluster, copy: { machine: { id: "x" }, ...copy }, from, read });
+  assert.equal((await look({ bytes: now() })).same, true); const k = await look({ bytes: now(0x104) }); assert.equal(k.same, false); assert.deepEqual(k.names, ["vfs_read"]); assert.deepEqual([made, gone, asked], [1, 1, 1]); // the attacker's machine itself is never asked
+  assert.match((await look({ no: true })).unread, /no such card/); assert.match((await look({ bytes: Buffer.alloc(3) })).unread, /not all/); assert.equal(await checkKernel({ cluster: { guarded: false }, copy: {}, from }), undefined);
+});
+
+test("an attack is compared with the very save it began from, and an older one is not called tampered with", async () => {
+  const { startOf } = await import("../src/company.mjs"), pretend = await control({ exec: () => ({ output: "", code: 0 }) }), cluster = await Cluster.open(), start = await cluster.start(), record = new Record(mkdtempSync(join(tmpdir(), "rt-")));
+  const m = (await cluster.copy(start, "attacker")).machine, other = await cluster.save(m, { attacker: "x", moment: "1" }); record.add({ kind: "arrived", attacker: 1, began: { one: other.id } }); record.add({ kind: "arrived", attacker: 2 });
+  assert.deepEqual([(await startOf({ cluster, record, attacker: 1 })).from.id, (await startOf({ cluster, record, attacker: 1 })).sure], [other.id, true]); const two = await startOf({ cluster, record, attacker: 2 }); assert.deepEqual([two.from.id, two.sure], [start.id, false]);
+  await cluster.clean({ saves: true }); await cluster.close(); await pretend.close();
 });
 
 test("a company is saved whole while held still, copied whole, and leaves nothing", { timeout: 60000 }, async () => {

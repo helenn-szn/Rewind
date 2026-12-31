@@ -186,7 +186,7 @@ function shelf(d) {
   const rest = [...d.added, ...d.changed].filter((f) => cache(f) && !hidden.has(f.path));
   const shown = (title, all, hot) => all.length ? [el("div", { className: hot ? "hot" : "" }, el("h4", { textContent: title }), ...all.map((f) => el("div", { className: "file" }, el("code", { textContent: `${f.path}  ${count(f.size, "byte")}` }), ...(f.text ? [el("pre", { textContent: f.text })] : []))))] : [];
   const all = [...kept(d.added), ...kept(d.changed)], plain = (list) => kept(list).filter((f) => !hidden.has(f.path));
-  $("both").replaceChildren(el("section", {}, el("h3", { textContent: `Changed since the attacker got in: ${count(all.length + d.removed.length, "file")} of ${d.files}` }),
+  $("both").replaceChildren(el("section", {}, ...core(d.kernel), el("h3", { textContent: `Changed since the attacker got in: ${count(all.length + d.removed.length, "file")} of ${d.files}` }),
     ...shown("Hidden: on the disk, but the attacker's computer does not list it", all.filter((f) => hidden.has(f.path)), true),
     ...shown("Added", plain(d.added)), ...shown("Changed", plain(d.changed)), ...part("Removed", d.removed),
     ...(rest.length ? [el("details", {}, el("summary", { textContent: `${count(rest.length, "other file")}: Python's own cache` }), el("ul", {}, ...rest.map((f) => el("li", { textContent: f.path }))))] : [])));
@@ -199,6 +199,12 @@ async function check() {
   try { const said = await ask("disk", { attacker: at[0], moment: at[1], computer: at[2] }, 180); attackers.get(at[0])?.disks.set(`${at[1]}/${at[2]}`, said); } catch (e) { bad = e.message; }
   checking = undefined; if (!here()) return; if (bad) note(`Could not check the disk: ${bad}`, true); else draw();
 }
+/** Whether the kernel can be believed: it was compared from the server, and was not asked itself. */
+function core(k) {
+  if (!k) return []; if (k.unread) return [el("p", { className: "core", textContent: `The kernel could not be compared: ${k.unread}` })];
+  if (k.same) return [el("p", { className: "core good", textContent: `The kernel is unchanged. All ${Math.round(k.bytes / 1e6)} MB of its code were compared from the server, without asking this computer.` })];
+  return [el("div", { className: "hot" }, el("h4", { textContent: "The kernel of this computer was changed" }), el("p", { textContent: `Do not trust what this computer says about itself. ${k.module ? "A kernel module was loaded. " : ""}${k.count ? `${count(k.count, "place")} in its code ${k.count === 1 ? "is" : "are"} not as before, in: ${k.names.join(", ")}.` : ""}` }))];
+}
 // What our own program read in the memory of a copy.
 const oddly = { "memory-only": "Lives in memory only: it was never a file on the disk", "file-gone": "Still running, but its file was deleted", "script-gone": "Still running, but its file was deleted", piped: "Was given its program through a pipe, not from a file", hidden: "Hidden from the computer's own list of programs", code: "Holds code that came from no file" };
 let recalling;
@@ -209,7 +215,7 @@ function recall(d) {
   const one = (p) => el("div", { className: p.why.length || p.found && p.since ? "hot program" : "program" }, el("h4", { textContent: p.command }), ...[...new Set(p.why.map((w) => oddly[w]))].map((w) => el("p", { textContent: w })), ...(p.unread ? [el("p", { textContent: "Its memory could not be read" })] : []),
     ...p.holds.map((h) => el("pre", { textContent: h })), ...p.open.map((o) => el("div", { className: "file" }, el("code", { textContent: `Holds open a deleted file: ${o.path}  ${count(o.size, "byte")}` }), ...(o.text ? [el("pre", { textContent: o.text })] : []))), el("p", { className: "soft", textContent: `Process ${p.pid}. ${p.since ? "Started after the attacker got in." : "Was running before the attacker got in."}${p.found > p.holds.length ? ` Found ${p.found} times.` : ""}` }));
   const group = (title, all) => (all.length ? [el("h3", { textContent: title }), ...all.map(one)] : []);
-  $("both").replaceChildren(el("section", {}, ...(d.word ? holding.length ? group(`${count(holding.length, "program holds", "programs hold")} “${d.word}”`, holding) : [el("h3", { textContent: `No program holds “${d.word}”` })] : []), ...group("Running, and odd", odd), ...group("Also started since the attacker got in", rest), ...(!d.word && !d.programs.length ? [el("h3", { textContent: "Nothing new is running" })] : [])));
+  $("both").replaceChildren(el("section", {}, ...core(d.kernel), ...(d.word ? holding.length ? group(`${count(holding.length, "program holds", "programs hold")} “${d.word}”`, holding) : [el("h3", { textContent: `No program holds “${d.word}”` })] : []), ...group("Running, and odd", odd), ...group("Also started since the attacker got in", rest), ...(!d.word && !d.programs.length ? [el("h3", { textContent: "Nothing new is running" })] : [])));
   note(`${d.more ? `${d.more} more programs are not listed. ` : ""}${count(d.count, "program")}${d.word ? ` and ${Math.max(1, Math.round(d.looked / 1048576))} MiB` : ""} looked through in ${(d.ms / 1000).toFixed(1)} s, ${d.by === "service" ? "by our guest service, which virtax put in the copy" : "by asking the kernel and none of the attacker's tools"}.`);
 }
 async function remember() {

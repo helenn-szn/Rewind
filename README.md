@@ -86,6 +86,14 @@ A save holds the memory as well as the disk. An attacker can start a program, de
 
 The search opens a guarded copy of the moment and puts one small static program of ours in it, [`inside/memory.c`](inside/memory.c). That asks the kernel, through a view of `/proc` of its own, so a changed `ps`, a preloaded library or something mounted over `/proc` does not stand in the way. It tells which programs run although their file is gone, came through a pipe, live in memory only, are hidden from the computer's own list, or hold code that came from no file. What already ran before the attacker came is known from the first save, and is not blamed on them. Give it a word and it reads the memory of every program for it, as plain text and as UTF-16. On our server, all 7 programs of the database computer, 62 MiB, were looked through in 0.7 s, and only that one held the name.
 
+### Can the kernel be believed?
+
+Both checks ask the kernel of a copy, and root can change a kernel. So it is not asked about itself. Every attacker's computer goes on from the same running kernel as the first save, so its code must still be the same, to the last byte. virtax holds a machine's memory on the server, and [`guard/outside.c`](guard/outside.c) reads it there: the kernel's code, its fixed data such as the table of system calls, and the head of its list of modules, 31 MB in about 80 ms. Nothing in the machine runs for it or can tell.
+
+On our server, copies of the first save and copies after an attack had no byte that differed. After one function was hooked on purpose (`vfs_read`, with a kprobe, which needs no module), it was found and named. Then Rewind says so above all else it shows, because what that computer tells about itself is worth nothing. It is done with each disk check and each memory search ([`src/kernel.mjs`](src/kernel.mjs)).
+
+And before the first save, the machine is locked: from then on not even root can load a kernel module or start another kernel in it.
+
 ### As a part of virtax
 
 `./rewind service` makes these tools a guest service of virtax itself ([`service/main.go`](service/main.go), [`src/service.mjs`](src/service.mjs)). virtax then puts the program into a copy from outside and starts it beside the machine's init, and Rewind asks it over virtax's own channel. Nothing is written into the attacker's file system and no command is run in their machine. It is given to the copy only, never to the machine an attacker is in, so there is nothing for them to notice. virtax keeps a machine's programs in a pid and a mount namespace of their own, and its services outside: the tool goes in to look, so it sees what the machine sees, while its file stays where nothing inside can reach it.
@@ -142,7 +150,8 @@ On 31 December 2026 one of us attacked it from his own laptop, over the internet
 4. A machine is told to switch off while a save of it is under way. The save must be whole or not there.
 5. One machine is saved 100 times, past virtax's 64 layers, and an old, a middle and the newest save are opened again.
 6. An attacker hides a file by swapping `ls` for one that leaves it out. On their computer it is not listed. A clean machine must find it on the saved disk, with what it says, and mark it as hidden.
-7. Every machine, disk, network and save it made must be gone.
+7. A copy that no one touched must have the kernel of the first save, byte for byte. Root in it must fail to load a module, start another kernel, or undo either lock. After a function of its kernel is hooked and the machine saved, the save must be found out, with the function named.
+8. Every machine, disk, network and save it made must be gone.
 
 On our boxd machine, 31 December 2026: **27 of 27 passed**, with the guest service in use.
 
@@ -177,6 +186,7 @@ On our boxd machine, 31 December 2026: **27 of 27 passed**, with the guest servi
 | [`src/every.mjs`](src/every.mjs) | Asking every moment |
 | [`src/disk.mjs`](src/disk.mjs), [`inside/disk.py`](inside/disk.py) | Reading a saved disk from outside |
 | [`src/memory.mjs`](src/memory.mjs), [`inside/memory.c`](inside/memory.c) | Searching the memory of a moment |
+| [`src/kernel.mjs`](src/kernel.mjs), [`guard/outside.c`](guard/outside.c) | Comparing a kernel from outside |
 | [`src/report.mjs`](src/report.mjs) | A report that stands alone and runs no script |
 | [`src/prove.mjs`](src/prove.mjs) | The proof |
 
@@ -196,8 +206,8 @@ Some choices worth knowing:
 - virtax counts a copy's full 1 GiB when it decides what fits, though a copy takes far less. So our 32 GB server holds just under 30 copies at once, and one more is refused.
 - Every moment takes room in virtax's pool, and nothing is removed by itself. When only the pool's reserve is left, virtax has disks wait for room, and work on them waits too: we ran into this. `rewind up` now tells the room left and warns early.
 - A careful attacker may notice they are in a virtual machine.
-- The files and programs listed under *What if?* are read inside the copy, so an attacker who prepared for that could mislead them. *Check the disk* does not trust the copy's own tools, but an attacker who changed its kernel could still keep a file from being written out. It covers the disk only: `/tmp` and `/run` are in memory. The commands, saves and stopped traffic are recorded outside.
-- *Search the memory* asks the kernel of the copy, so an attacker who changed that kernel could mislead it. It finds words as they are written: not what is encrypted, nor what lies scattered over several places. It does not look in the files of `/tmp`.
+- The files and programs listed under *What if?* are read inside the copy, so an attacker who prepared for that could mislead them. *Check the disk* does not trust the copy's own tools, and compares its kernel. It covers the disk only: `/tmp` and `/run` are in memory. The commands, saves and stopped traffic are recorded outside.
+- *Search the memory* finds words as they are written: not what is encrypted, nor what lies scattered over several places. It does not look in the files of `/tmp`.
 - The pretend internet answers common TCP ports and DNS. It can name the site a TLS connection asks for, but cannot read it.
 
 ## Tests

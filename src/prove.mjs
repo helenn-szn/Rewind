@@ -6,9 +6,21 @@ import { checkpoints } from "./guard.mjs";
 import { sleep } from "./cluster.mjs";
 import { compare, look } from "./disk.mjs";
 import { search } from "./memory.mjs";
+import { checkKernel } from "./kernel.mjs";
 const PROGRAM = readFileSync(new URL("../inside/prove.py", import.meta.url), "utf8");
 /** Nothing here may wait for ever: what takes far too long is told by name, and the proof goes on to clear up. */
 const within = (work, what, seconds = 90) => { let late; return Promise.race([work, new Promise((_, no) => { late = setTimeout(() => no(new Error(`${what} did not end in ${seconds} s`)), seconds * 1000); })]).finally(() => clearTimeout(late)); };
+// Hooks a function the way a rootkit can without a module: the kernel itself then writes over the function's code.
+const HOOK = "mkdir -p /run/t && mount -t tracefs t /run/t && echo 'p:rw/x vfs_read' >> /run/t/kprobe_events && echo 1 > /run/t/events/rw/x/enable";
+// init_module (175) and kexec_load (246) as root, and the two locks written to.
+const DOORS = `import ctypes, errno
+c = ctypes.CDLL(None, use_errno=True); said = []
+for call in ((175, None, 0, b""), (246, 0, 0, None, 0)): said.append("shut" if c.syscall(*call) == -1 and ctypes.get_errno() == errno.EPERM else "open")
+for lock in ("modules_disabled", "kexec_load_disabled"):
+    try: open("/proc/sys/kernel/" + lock, "w").write("0")
+    except OSError: pass
+    said.append("shut" if open("/proc/sys/kernel/" + lock).read().strip() == "1" else "open")
+print(*said)`;
 const middle = (a) => Math.round(a.toSorted((x, y) => x - y)[Math.floor(a.length / 2)]);
 
 export async function prove({ cluster, directory, copies = 5, saves = 100, say = console.log, patience = 20000, disk: read = look, compare: differ = compare, memory: recall = search }) {
@@ -116,9 +128,18 @@ export async function prove({ cluster, directory, copies = 5, saves = 100, say =
     check("a clean machine finds it on the saved disk, with what it says", found?.text === "stolen\n", `${told.files} files read, ${(told.ms / 1000).toFixed(1)} s in all`);
     check("it is marked as hidden, and the changed ls is found too", told.hidden.includes("/root/kept-secret.txt") && told.changed.some((f) => f.path === "/usr/bin/ls"), told.unasked ?? `hidden: ${told.hidden.join(", ")}`);
     check("nothing the attacker left alone is reported", !told.removed.includes("/srv/payments/customers.csv") && ![...told.added, ...told.changed].some((f) => f.path.startsWith("/srv/")));
+
+    if (cluster.guarded) {
+      say("\n7. An attacker who changes the kernel, compared from this server");
+      const bad = await copy(start), look = (c) => checkKernel({ cluster, copy: c, from: start, watch: (kind, id) => ours[kind].add(id) }), size = (k) => (k.unread ? k.unread : `${Math.round(k.bytes / 1e6)} MB compared in ${k.ms} ms`);
+      const clean = await look(bad); check("an untouched copy has the kernel of the first save, to the last byte", clean.same, size(clean));
+      const shut = await cluster.run(bad.machine, ["python3", "-c", DOORS]); check("root can load no kernel module, start no other kernel, and undo neither", shut.out.trim() === "shut shut shut shut", (shut.out || shut.err).trim().split("\n").at(-1));
+      const hook = await cluster.run(bad.machine, ["sh", "-c", HOOK]), hooked = await save(bad); await drop(bad); const again = await copy(hooked), seen = await look(again); await drop(again);
+      check("one that hooked a function of its kernel is found out, from its save, and the function named", hook.code === 0 && seen.same === false && seen.names.includes("vfs_read"), seen.unread ?? (hook.code ? hook.err.trim() : `${seen.count} places: ${seen.names.slice(0, 4).join(", ")}...`));
+    }
   } catch (e) { check("all steps ran", false, e.message); }
 
-  say("\n7. What is left behind");
+  say(`\n${cluster.guarded ? 8 : 7}. What is left behind`);
   say(`  Removing ${points.length} saves and all else...`);
   for (const c of [...open.values()]) await within(cluster.remove(c.machine, c.guard), "removing a copy").catch((e) => say(`  ${e.message}`));
   for (const p of points) await within(client.point.remove(p), "removing a save").catch((e) => say(`  ${e.message}`));
