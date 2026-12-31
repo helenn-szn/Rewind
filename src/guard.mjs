@@ -9,7 +9,7 @@ export const checkpoints = () => new Set(readdirSync(NETS).filter((n) => existsS
 
 export class Guard {
   static async on(checkpoint) {
-    const g = new Guard(), p = (g.program = spawn("sudo", ["-n", PROGRAM, checkpoint], { stdio: ["pipe", "pipe", "pipe"], detached: true }));
+    const g = new Guard(); g.card = checkpoint; const p = (g.program = spawn("sudo", ["-n", PROGRAM, checkpoint], { stdio: ["pipe", "pipe", "pipe"], detached: true }));
     let errors = ""; p.stderr.on("data", (d) => (errors = (errors + d).slice(-400))); p.stdin.on("error", () => {});
     g.gone = new Promise((r) => { p.on("close", r); p.on("error", (e) => { errors += e.message; r(); }); });
     const guarding = new Promise((ok) => createInterface({ input: p.stdout }).on("line", (l) => {
