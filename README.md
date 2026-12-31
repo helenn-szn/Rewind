@@ -38,6 +38,8 @@ On a boxd machine, first run `sudo apt install linux-headers-$(uname -r)`, or vi
 
 As the attacker (`ssh -p 2222 root@127.0.0.1`, password `admin`), paste the program in [`demo/updater.py`](demo/updater.py) into `/tmp/updater.py`. On the screen, pick that step, press *What if?*, and run `python3 /tmp/updater.py`. The program is harmless and only knows made-up addresses.
 
+![The same program run in two copies of one moment. With no internet it says it is up to date. With a pretend internet it sends the customer list out](docs/what-if.png)
+
 | Command | |
 | --- | --- |
 | `./rewind up` | Set the trap |
