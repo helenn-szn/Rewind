@@ -1,6 +1,6 @@
 // The whole visit against the toolkit's pretend virtax: real SSH, real bash on this computer, no real machine.
 import test from "node:test"; import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process"; import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
+import { spawn, spawnSync } from "node:child_process"; import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { createHash } from "node:crypto";
 import ssh2 from "ssh2"; import { control } from "virtax/testing";
 import { Cluster, sleep } from "../src/cluster.mjs"; import { Record } from "../src/record.mjs"; import { openDoor, Typed } from "../src/receptionist.mjs";
 
@@ -140,6 +140,27 @@ test("the memory search tells what is odd, what is new and who holds a word", as
     for (const bad of ["ab", "x\ny", "y".repeat(201)]) await assert.rejects(searchMemory({ cluster, record, attacker: 1, moment: 1, command: bad }));
     assert.equal((await client.machine.list()).length + (await client.network.list()).length, 0);
   } finally { ghost?.kill(); await cluster.close(); await pretend.close(); }
+});
+
+test("the service is added to virtax's settings and taken back without a trace", async () => {
+  const { withService, without, onlyOurs, image, registry } = await import("../src/service.mjs");
+  const config = `[common]\nname = "one"\nranges = [{ block = "10.64.0.0/10", use = "machines" }]\n\n[[common.issuers]]\nkind = "ca"\nname = "default"\nkey = """-----BEGIN\nabc\n"""\n\n[own]\nname = "ctl-0"\nlisten = "10.255.255.250"\n\n[own.edge]\ncard = "eth0"\n`, now = withService(config);
+  await onlyOurs(config, now); assert.equal(without(now), config); assert.equal(withService(now), now); assert.equal(without(config), config);
+  const other = config + '\n[[common.guest_services]]\nname = "agent"\nimage = "a:1"\ncommand = ["/a"]\nhooks = []\n'; await onlyOurs(other, withService(other)); assert.equal(without(withService(other)), other);
+  await assert.rejects(onlyOurs(config, now.replace("ctl-0", "ctl-1")), /left alone/); const inline = 'common = { name = "x" }\n'; await assert.rejects(onlyOurs(inline, withService(inline)), (e) => /left alone/.test(e.message));
+  const i = image((n) => Buffer.from(`the ${n} program`)), r = await registry(i.answers, 0), get = (p, o) => fetch(`http://127.0.0.1:${r.port}${p}`, o);
+  assert.equal((await get("/v2/")).status, 200); const m = await get("/v2/rewind/guest/manifests/1"), body = Buffer.from(await m.arrayBuffer()), sha = (b) => `sha256:${createHash("sha256").update(b).digest("hex")}`; assert.equal(sha(body), i.digest); assert.equal(m.headers.get("docker-content-digest"), i.digest);
+  for (const d of [JSON.parse(body).config, ...JSON.parse(body).layers]) { const b = Buffer.from(await (await get(`/v2/rewind/guest/blobs/${d.digest}`)).arrayBuffer()); assert.equal(sha(b), d.digest); assert.equal(b.length, d.size); }
+  assert.equal((await get("/v2/other/manifests/1")).status, 404); r.close();
+});
+
+test("a tool runs in virtax's guest service where there is one, and as a file where there is none or it fails", async () => {
+  const { tool } = await import("../src/service.mjs"); if (process.arch !== "x64") return;
+  const made = (services, answer) => { const did = []; return { did, client: { guestService: { list: async () => services }, machine: { fs: { write: async (_m, p) => void did.push(`wrote ${p.slice(0, 6)}`) }, addService: async (_m, s) => void did.push(`gave ${s.service}`), service: () => ({ unary: async (path, b) => { did.push(path); return answer(b); } }) } }, run: async (_m, c, o) => { did.push(`ran ${o.input ?? ""}`); return { code: 0, out: "from the file", err: "" }; } }; };
+  let n = 0; const a = made([{ name: "rewind" }], (b) => { if (n++ < 2) throw new Error("not yet"); return new TextEncoder().encode(JSON.stringify({ code: 0, out: `asked ${Buffer.from(b)}`, err: "" })); });
+  assert.deepEqual(await tool(a, {}, "memory", "6162\n"), { code: 0, out: "asked 6162\n", err: "", by: "service" }); assert.deepEqual(a.did, ["gave rewind", ...Array(3).fill("/rewind.Inside/Memory")]);
+  const b = made([], () => {}); assert.equal((await tool(b, {}, "settle")).by, "file"); assert.deepEqual(b.did, ["wrote /run/.", "ran "]);
+  const c = made([{ name: "rewind" }], () => {}); c.client.machine.addService = async () => { throw new Error("no"); }; assert.equal((await tool(c, {}, "memory", "61\n")).by, "file"); assert.equal((await tool(c, {}, "memory", "61\n")).by, "file");
 });
 
 test("a company is saved whole while held still, copied whole, and leaves nothing", { timeout: 60000 }, async () => {

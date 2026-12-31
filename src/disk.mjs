@@ -4,6 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { Company } from "./company.mjs";
+import { tool } from "./service.mjs";
 const file = (n, as) => readFileSync(new URL(`../inside/${n}`, import.meta.url), as);
 const words = (x, most) => String(x ?? "").slice(0, most);
 const json = (r, who) => { try { return JSON.parse(r.out); } catch { throw new Error(`${who} gave no usable answer: ${words((r.err || r.out).trim().split("\n").at(-1), 200)}`); } };
@@ -28,9 +29,7 @@ export async function look({ cluster, from, to, labels = {}, watch = () => {} })
     return c;
   };
   const settled = async (point) => {
-    const c = await copy(point, "settle"), path = `/run/.${randomBytes(9).toString("hex")}`;
-    await client.machine.fs.write(c.machine, path, new Uint8Array(file("settle")), { mode: 0o700, user: "root" });
-    const r = await cluster.run(c.machine, [path]); if (r.code !== 42) throw new Error("the copy did not write out its disk");
+    const c = await copy(point, "settle"), r = await tool(cluster, c.machine, "settle"); if (r.code !== 42) throw new Error("the copy did not write out its disk");
     const p = await cluster.save(c.machine, { attacker: `disk-${run}`, moment: String(++n) }); points.push(p); watch("point", p.id);
     for (const d of Object.values(p.disks)) watch("disk", d);
     return { copy: c, disk: p.disks.boot };

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// rewind up [company] [guest] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company | fresh | clean [--saves]
+// rewind up [company] [guest] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company | fresh | service [remove] | clean [--saves]
 import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { hostname, release } from "node:os";
@@ -64,6 +64,12 @@ async function fresh() {
   const loose = (await c.client.disk.list({ unused: true }).catch(() => [])).filter((d) => !d.frozen); if (loose.length) console.log(`${loose.length} disks belong to no machine, and are not marked as ours, so they are left.`);
   await new Promise((r) => setTimeout(r, 5000)); console.log(`After:  ${(await c.room()).words}. The next attacker is attacker 1.`); await c.close();
 }
+/** Puts our memory and disk tools into virtax itself, as a guest service of it, or takes them back. */
+async function service() {
+  const { install, uninstall } = await import("./service.mjs");
+  if (await taken(Number(process.env.REWIND_SCREEN ?? 7700))) throw new Error("A trap is running here. Stop it first, with Ctrl+C in its own window.");
+  await (rest[0] === "remove" ? uninstall({}) : install({ open: () => Cluster.open() }));
+}
 async function clean() { const c = await Cluster.open(); const left = await c.clean({ saves: rest.includes("--saves") }); console.log(left.length ? left.join("\n") : "Clean."); await c.close(); }
 /** How fast, and how many at once: real copies, guarded, all inside at the same time. */
 async function bench(asked) {
@@ -94,6 +100,6 @@ async function proof(asked) {
   process.exit(bad ? 1 : 0);
 }
 async function company() { const cluster = await Cluster.open(); let bad = 1; try { ({ bad } = await tryCompany({ cluster })); } finally { await cluster.close(); } process.exit(bad ? 1 : 0); }
-const commands = { up, company, prove: () => proof(rest[0]), bench: () => bench(rest[0]), list, open: () => open(...rest), fresh, clean };
-if (!commands[what]) { console.log("usage: ./rewind up [company] [guest] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company | fresh | clean [--saves]"); process.exit(2); }
+const commands = { up, company, prove: () => proof(rest[0]), bench: () => bench(rest[0]), list, open: () => open(...rest), fresh, service, clean };
+if (!commands[what]) { console.log("usage: ./rewind up [company] [guest] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company | fresh | service [remove] | clean [--saves]"); process.exit(2); }
 try { await commands[what](); } catch (e) { console.error(e.message, e.failure ? JSON.stringify(e.failure) : ""); process.exit(1); }

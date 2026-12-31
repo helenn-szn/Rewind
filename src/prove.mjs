@@ -46,6 +46,7 @@ export async function prove({ cluster, directory, copies = 5, saves = 100, say =
     const asked = { cluster, from: start, to: moment, watch: (kind, id) => ours[kind].add(id) }, held = await recall({ ...asked, word: was.secret }), none = await recall({ ...asked, word: randomBytes(12).toString("hex") });
     const holder = held.programs.find((p) => p.pid === was.pid);
     check("a search of the save's memory finds the program that holds that secret", holder?.since && holder.found > 0 && holder.holds.some((h) => h.includes(was.secret)), `${Math.round(held.looked / 1048576)} MiB in ${held.ms} ms`);
+    if (await cluster.serviced) check("it was virtax's own guest service that looked, not a file we put there", held.by === "service" && none.by === "service");
     check("and what was in its deleted file", holder?.open.some((o) => o.path === "/tmp/gone" && o.text === was.file));
     check("and finds a word that is not there in no program", !none.programs.some((p) => p.found));
 

@@ -3,6 +3,7 @@ data/
 guard/guard
 inside/settle
 inside/memory
+inside/rewind-guest
 *.o
 *.skel.h
 __pycache__/

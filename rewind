@@ -6,4 +6,8 @@ export PATH="$HOME/.node22/bin:$PATH"
 if [ "$REWIND_GUARD" != off ] && { [ ! -x guard/guard ] || [ ! -x inside/settle ] || [ inside/settle.c -nt inside/settle ] || [ ! -x inside/memory ] || [ inside/memory.c -nt inside/memory ] || [ guard/guard.bpf.c -nt guard/guard ] || [ guard/guard.c -nt guard/guard ]; }; then
   echo "Building the guard..."; guard/build.sh || exit 1
 fi
+if [ "$1" = service ] && [ "$2" != remove ] && { [ ! -x inside/rewind-guest ] || [ service/main.go -nt inside/rewind-guest ]; }; then
+  command -v go >/dev/null || { echo "The service is written in Go. Install it with:  sudo apt install -y golang-go" >&2; exit 1; }
+  echo "Building the guest service..."; (cd service && CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o ../inside/rewind-guest .) || exit 1
+fi
 exec node src/rewind.mjs "$@"

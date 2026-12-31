@@ -1,8 +1,8 @@
 // "Search the memory": what runs at a saved moment and what its programs hold, asked by a program of ours in a copy of
 // it. It finds what is on no disk: a program whose file was deleted, one that never had a file, stolen data kept in memory.
-import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { Company } from "./company.mjs";
+import { tool } from "./service.mjs";
 const TOOL = new URL("../inside/memory", import.meta.url), MOST = 40;
 const words = (x, most) => String(x ?? "").slice(0, most), bytes = (hex) => Buffer.from(String(hex ?? ""), "hex"), number = (x) => Number(x) || 0;
 const clean = (b) => new TextDecoder().decode(b).replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\ufffd]/g, "·");
@@ -26,12 +26,11 @@ export function odd(p, was) {
 
 const before = new Map(); // what ran before any attacker came, by the save it was asked of
 async function ask({ cluster, point, labels, word = "", watch }) {
-  const c = await cluster.copy(point, "memory", labels), path = `/run/.${randomBytes(9).toString("hex")}`;
+  const c = await cluster.copy(point, "memory", labels);
   try {
     watch("machine", c.machine.id); for (const d of (await cluster.client.machine.get(c.machine)).devices ?? []) d.kind === "net" ? watch("network", d.network) : watch("disk", d.disk);
-    await cluster.client.machine.fs.write(c.machine, path, new Uint8Array(readFileSync(TOOL)), { mode: 0o700, user: "root" });
-    const r = await cluster.run(c.machine, [path], { input: Buffer.from(word).toString("hex") + "\n", timeout: 120 });
-    try { const d = JSON.parse(r.out); if (!Array.isArray(d.programs)) throw 0; return d; } catch { throw new Error(`the copy gave no usable answer: ${words((r.err || r.out).trim().split("\n").at(-1), 200)}`); }
+    const r = await tool(cluster, c.machine, "memory", Buffer.from(word).toString("hex") + "\n");
+    try { const d = JSON.parse(r.out); if (!Array.isArray(d.programs)) throw 0; return { ...d, by: r.by }; } catch { throw new Error(`the copy gave no usable answer: ${words((r.err || r.out).trim().split("\n").at(-1), 200)}`); }
   } finally { await cluster.remove(c.machine, c.guard).catch(() => {}); }
 }
 
@@ -47,7 +46,7 @@ export async function search({ cluster, from, to, word = "", labels = {}, watch 
       found: number(p.found), holds: [...new Set((p.holds ?? []).slice(0, 6).map((h) => words(around(bytes(h.bytes), number(h.before), h.wide ? 2 * size : size, h.wide), 400)))] };
   });
   const told = all.filter((p) => p.since || p.found || p.why.length), rank = (p) => (p.found ? 0 : 4) + (p.why.length ? 0 : 2) + (p.since ? 0 : 1); told.sort((a, b) => rank(a) - rank(b) || a.pid - b.pid);
-  return { word, count: all.length, looked: number(now.looked), private: now.private === true, programs: told.slice(0, MOST), more: Math.max(0, told.length - MOST), ms: Math.round(performance.now() - began) };
+  return { word, count: all.length, looked: number(now.looked), private: now.private === true, by: now.by, programs: told.slice(0, MOST), more: Math.max(0, told.length - MOST), ms: Math.round(performance.now() - began) };
 }
 
 export async function searchMemory({ cluster, record, attacker, moment, computer, command: word = "" }) {

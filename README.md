@@ -45,6 +45,7 @@ As the attacker (`ssh -p 2222 root@127.0.0.1`, password `admin`), paste the prog
 | --- | --- |
 | `./rewind up` | Set the trap |
 | `./rewind up company guest` | The same, for one invited over the internet: a strong password made for them, two at most at once, shut after 30 minutes |
+| `./rewind service` | Make the memory and disk tools a guest service of virtax itself. `service remove` takes it back |
 | `./rewind fresh` | Remove the saves of all attacks so far, and begin again with attacker 1 |
 | `./rewind up company` | Set the trap with a company of three computers for each attacker |
 | `./rewind company` | Prove that three computers can be saved at one instant and go on together |
@@ -84,6 +85,12 @@ One command is run in a copy of every saved moment of an attack, five copies at 
 A save holds the memory as well as the disk. An attacker can start a program, delete its file and let it run on: the disk then shows nothing. [`demo/ghost.py`](demo/ghost.py) does that, with the stolen payments in its memory.
 
 The search opens a guarded copy of the moment and puts one small static program of ours in it, [`inside/memory.c`](inside/memory.c). That asks the kernel, through a view of `/proc` of its own, so a changed `ps`, a preloaded library or something mounted over `/proc` does not stand in the way. It tells which programs run although their file is gone, came through a pipe, live in memory only, are hidden from the computer's own list, or hold code that came from no file. What already ran before the attacker came is known from the first save, and is not blamed on them. Give it a word and it reads the memory of every program for it, as plain text and as UTF-16. On our server, all 7 programs of the database computer, 62 MiB, were looked through in 0.7 s, and only that one held the name.
+
+### As a part of virtax
+
+`./rewind service` makes these tools a guest service of virtax itself ([`service/main.go`](service/main.go), [`src/service.mjs`](src/service.mjs)). virtax then puts the program into a copy from outside and starts it beside the machine's init, and Rewind asks it over virtax's own channel. Nothing is written into the attacker's file system and no command is run in their machine. It is given to the copy only, never to the machine an attacker is in, so there is nothing for them to notice.
+
+The command builds a small image, gives it out from this server for as long as virtax fetches it, adds one entry to the settings of the control node and the worker, and tries it on a real copy. If any step fails, the settings are put back as they were. `./rewind service remove` takes it back. Without it, Rewind puts the same tools in the copy as files.
 
 ## A whole company
 
