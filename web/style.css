@@ -18,7 +18,7 @@ nav{overflow-x:auto;flex:none;scrollbar-width:none;padding:0 4px 10px}#attackers
 #steps .tried::after{background:var(--hot)}#steps .moved::after{background:var(--way)}#steps [aria-current=true] button::before{background:#fff;box-shadow:0 0 0 4px rgba(142,162,255,.35)}
 .steps button:hover{background:rgba(255,255,255,.04)}.steps [aria-current=true] button{background:var(--lift)}
 .steps time,.steps .t{font:400 12px/1.5 Mono;color:#707a91;grid-column:2;grid-row:1}
-.steps code{font:400 13px/1.5 Mono;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.steps code{font:400 12.5px/1.5 Mono;word-break:break-all;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .steps p{font-size:13.5px;overflow-wrap:anywhere}.steps .tried p{color:#ff94ab}.steps .moved p{color:var(--way);font-weight:550}
 .steps h2{font:550 13.5px/1.4 Sans;color:var(--soft);padding:16px 12px 4px}.asked button{padding-left:12px}
 #status{flex:none;border-top:1px solid var(--edge);padding:10px 12px;font-size:13px;color:var(--soft)}

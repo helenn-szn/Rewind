@@ -3,7 +3,7 @@
 import ssh2 from "ssh2";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sleep, text } from "./cluster.mjs";
+import { sleep } from "./cluster.mjs";
 import { Company } from "./company.mjs";
 
 const PASSWORDS = new Set(["admin", "password", "123456", "root", "letmein"]); // weak on purpose
@@ -17,10 +17,11 @@ function hostKey(directory) {
 
 /** Turns keystrokes into the command lines they make. */
 export class Typed {
-  #line = "";
+  #line = ""; #cut = ""; #letters = new TextDecoder();
   take(bytes) {
-    const done = [];
-    for (const c of text(bytes).replace(/\x1b(\[[0-9;?]*[ -/]*[@-~]|O.)/g, "")) {
+    // A key or the end of a paste is told by several bytes, which may come in two parts: the first waits for the rest.
+    const all = this.#cut + this.#letters.decode(bytes, { stream: true }), done = []; this.#cut = /\x1b(\[[0-9;?]*[ -/]*|O)?$/.exec(all)?.[0] ?? "";
+    for (const c of all.slice(0, all.length - this.#cut.length).replace(/\x1b(\[[0-9;?]*[ -/]*[@-~]|O.)/g, "")) {
       if (c === "\r" || c === "\n") { if (this.#line.trim()) done.push(this.#line.trim()); this.#line = ""; }
       else if (c === "\x7f" || c === "\b") this.#line = this.#line.slice(0, -1);
       else if (c === "\x03" || c === "\x15") this.#line = "";

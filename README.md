@@ -6,6 +6,8 @@ Rewind is a fake server that lets attackers in, gives each one a private copy, a
 
 Built for the virtax holiday hackathon. It runs on [virtax](https://github.com/boxd-sh/virtax) and could not work without forks of running machines.
 
+![An attacker went from the website to the database, copied the payments and hid the copy. Rewind found it on the saved disk](docs/hidden-file.png)
+
 ## What it does
 
 1. **An attacker signs in** over SSH with a weak password and lands on `pay-prod-01`, a made-up payments server.

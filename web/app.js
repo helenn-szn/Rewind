@@ -161,13 +161,15 @@ function compare() {
   $("run").disabled = running; $("run").textContent = running ? "Running…" : "Run in both";
   if (result) $("command").value = result.command;
   $("both").replaceChildren(...(result ? [side(result.without), side(result.withit)] : []));
-  if (!running) note(result ? "Both copies are gone. This result is kept, and is in the report." : "The pretend internet answers every address. Nothing sent to it leaves the copy.");
+  if (!running) note(result ? "Whatever was already running at this moment went on in both copies too. The result is kept, and is in the report." : "The pretend internet answers every address. Nothing sent to it leaves the copy.");
 }
 const part = (title, all, hot) => (all.length ? [el("div", { className: hot ? "hot" : "" }, el("h4", { textContent: title }), el("ul", {}, ...all.map((x) => el("li", { textContent: x }))))] : []);
+/** What was sent, with the same thing sent again counted and not shown again. */
+function sent(met) { const all = new Map(); for (const e of met.filter((e) => e.to)) { const k = JSON.stringify([e.to, e.port, e.site, e.bytes, e.data]); all.set(k, [e, (all.get(k)?.[1] ?? 0) + 1]); } return [...all.values()]; }
 function side(r) {
   const plain = r.output.replace(/\x1b(\[[0-9;?]*[ -/]*[@-~]|.)/g, "");
   return el("section", {}, el("h3", { textContent: r.online ? "With a pretend internet" : "With no internet" }), el("pre", { textContent: plain.trimEnd() || "(printed nothing)" }),
-    ...r.met.filter((e) => e.to).map((e) => el("div", { className: "hot" }, el("h4", { textContent: `Sent ${count(e.bytes, "byte")} to ${e.site || e.to}, port ${e.port}` }), el("pre", { textContent: e.data || "Encrypted, so not readable" }))),
+    ...sent(r.met).map(([e, times]) => el("div", { className: "hot" }, el("h4", { textContent: `Sent ${count(e.bytes, "byte")} to ${e.site || e.to}, port ${e.port}${times > 1 ? `, ${times === 2 ? "twice" : `${times} times`}` : ""}` }), el("pre", { textContent: e.data || "Encrypted, so not readable" }))),
     ...part("Looked up", [...new Set(r.met.filter((e) => e.name).map((e) => e.name))], true), ...part("Tried to reach, and was stopped", r.tried.map((t) => t.name || `${t.to}${t.port ? `, port ${t.port}` : ""}`), true),
     ...part("Files only this copy added", r.added, true), ...part("Files only this copy changed", r.changed, true), ...part("Files only this copy removed", r.removed, true), ...part("Left running", r.left), ...(r.rest?.length ? [el("details", {}, el("summary", { textContent: `${count(r.rest.length, "other file")}: the same in both copies, or Python's own cache` }), el("ul", {}, ...r.rest.map((x) => el("li", { textContent: x }))))] : []),
     ...part("Ended", [r.late ? "Stopped by us: it ran too long" : `Code ${r.code}, after ${r.ms} ms`]));

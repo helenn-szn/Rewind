@@ -10,6 +10,9 @@ test("keystrokes become commands", () => {
   const t = new Typed(), b = (s) => new TextEncoder().encode(s);
   assert.deepEqual(t.take(b("ls -lx\x7fa\r")), ["ls -la"]);
   assert.deepEqual(t.take(b("wrong\x03")), []); assert.deepEqual(t.take(b("\x1b[Aid\n\n")), ["id"]);
+  const paste = b("\x1b[200~python3 /tmp/é.py\x1b[201~\r"); // however the bytes of a paste are cut up
+  for (let i = 1; i < paste.length; i++) { const u = new Typed(); assert.deepEqual([...u.take(paste.slice(0, i)), ...u.take(paste.slice(i))], ["python3 /tmp/é.py"], `cut at ${i}`); }
+  const one = new Typed(); assert.deepEqual([...paste].flatMap((x) => one.take(Uint8Array.of(x))), ["python3 /tmp/é.py"]);
 });
 
 test("two attackers, separate copies, a save per command, and a rewind", { timeout: 60000 }, async () => {
