@@ -32,6 +32,10 @@ export async function startOf({ cluster, record, attacker, computer, whole }) {
   return { from: whole ? (await Company.start(cluster))[computer] : await cluster.start(), sure: false };
 }
 
+// virtax itself reads and writes this file when a copy is given another name. So it is put in place whole: a file that is
+// emptied first and filled a moment later could be read empty by virtax, and be put back without our addresses.
+const TELL = "cat > /etc/.hosts && mv /etc/.hosts /etc/hosts";
+
 export class Company {
   /** Three machines on a network of their own, each from its own point (`points`: by computer, or one for all). */
   static async open(cluster, points, role = "company", labels = {}) {
@@ -44,7 +48,7 @@ export class Company {
       await Promise.all(Object.entries(c.guards).map(([r, g]) => g.allow(names.filter((o) => o !== r).map((o) => c.addresses[o]))));
       // A copy has addresses of its own, so its computers are told where the others are now.
       const hosts = c.hosts = `127.0.0.1 localhost\n${names.map((r) => `${c.addresses[r]} ${ROLES[r]} ${r}`).join("\n")}\n`;
-      await Promise.all(names.map(async (r) => { const x = await c.run(r, ["sh", "-c", "cat > /etc/hosts"], { input: hosts }); if (x.code !== 0) throw new Error(`${r} was not told where the others are`); }));
+      await Promise.all(names.map(async (r) => { const x = await c.run(r, ["sh", "-c", TELL], { input: hosts }); if (x.code !== 0) throw new Error(`${r} was not told where the others are`); }));
       return c;
     } catch (e) { await c.remove(); throw e; }
   }
@@ -62,11 +66,17 @@ export class Company {
         const x = await c.run(r, ["sh", "-c", `set -e\n${FILES[r]}\necho ${ROLES[r]} > /etc/hostname; hostname ${ROLES[r]} 2>/dev/null || true; sed -i 's/${ROLES.web}/${ROLES[r]}/' /root/.bashrc\ncat > /opt/pay/ledger.py`], { input: PROGRAM });
         if (x.code !== 0) throw new Error(`${r} could not be made: ${x.err}`);
       }
+      for (const r of names) { // still there, now that virtax has given each its name?
+        const knows = async () => { const x = await c.run(r, ["cat", "/etc/hosts"]); return names.every((o) => x.out.includes(`${c.addresses[o]} ${ROLES[o]} ${o}\n`)); };
+        if (await knows()) continue;
+        say(`${r} had lost the addresses of the others, and is told again.`);
+        await c.run(r, ["sh", "-c", TELL], { input: c.hosts }); if (!(await knows())) throw new Error(`${r} does not keep the addresses of the others`);
+      }
       for (const r of ["backup", "db", "web"]) {
         if (r !== "web") (await cluster.launch(c.machines[r], ["/usr/sbin/sshd", "-D"], { keep: true, as: "sshd" })).exit?.catch(() => {});
         (await cluster.launch(c.machines[r], ["python3", "/opt/pay/ledger.py", r], { keep: true, as: "ledger" })).exit?.catch(() => {});
       }
-      const [ok, s] = await goesOn(c); if (!ok || story(s)) throw new Error(`the company does not work: ${story(s) || count(s)}; links ${names.map((r) => `${r} ${s[r].links}`).join(", ")}; at ${names.map((r) => `${r} ${c.addresses[r]}`).join(", ")}; ${[...new Set(stopped)].slice(0, 6).join(", ") || "nothing was stopped"}`);
+      const [ok, s] = await goesOn(c); if (!ok || story(s)) throw new Error(`the company does not work: ${story(s) || count(s)}; links ${names.map((r) => `${r} ${s[r].links}`).join(", ")}; at ${names.map((r) => `${r} ${c.addresses[r]}`).join(", ")}; ${[...new Set(stopped)].slice(0, 6).join(", ") || "nothing was stopped"}; db says ${(await c.run("db", ["sh", "-c", "cat /etc/hosts; ip -4 -o addr show 2>&1; ip route get " + c.addresses.backup + " 2>&1"])).out.trim().replace(/\s*\n\s*/g, " | ")}`);
       for (const r of names) { const x = await c.run(r, ["sh", "-c", LOCK]); if (x.code !== 0) throw new Error(`the kernel of ${r} could not be locked: ${x.err}`); }
       return await c.save({ role: "company-start", attacker: "company", moment: "start", made: MADE });
      } catch (e) { if (tries >= 3) throw e; say(`That did not work (${e.message}). Once more...`); } finally { await c?.remove(); }

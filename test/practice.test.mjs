@@ -194,11 +194,11 @@ test("an attack is compared with the very save it began from, and an older one i
 
 test("a company is saved whole while held still, copied whole, and leaves nothing", { timeout: 60000 }, async () => {
   const { Company, ROLES } = await import("../src/company.mjs"), pretend = await control({ exec: () => ({ output: "", code: 0 }) }), cluster = await Cluster.open(), { client } = cluster, hosts = []; let n = 0;
-  cluster.run = async (m, c, o) => { if (c[0] === "sh" && c[2] === "cat > /etc/hosts") hosts.push(o.input); return { code: 0, err: "", out: c[3] === "ask" ? JSON.stringify({ have: (n += 60), sent: n, acked: n, links: 1, broken: "" }) : "" }; };
+  const knows = new Map(); cluster.run = async (m, c, o) => { if (c[0] === "sh" && c[2].endsWith("mv /etc/.hosts /etc/hosts")) { hosts.push(o.input); knows.set(m.id, hosts.length === 2 ? "127.0.0.1 localhost\n" : o.input); } if (c[0] === "cat" && c[1] === "/etc/hosts") return { code: 0, err: "", out: knows.get(m.id) }; return { code: 0, err: "", out: c[3] === "ask" ? JSON.stringify({ have: (n += 60), sent: n, acked: n, links: 1, broken: "" }) : "" }; };
   cluster.launch = async () => ({ exit: Promise.resolve() });
   const save = cluster.save.bind(cluster), phases = []; cluster.save = async (m, l) => { if (l.computer) for (const x of await client.machine.list()) phases.push(x.phase); return save(m, l); };
   const launch = cluster.launch; let slips = 1; const said = []; cluster.launch = async (...a) => { if (slips-- > 0) throw new Error("a slip"); return launch(...a); }; // the first try goes wrong, the next one does not
-  const start = await Company.start(cluster, (l) => said.push(l)); assert.match(said.at(-1), /a slip.*Once more/); assert.deepEqual(Object.keys(start), Object.keys(ROLES)); assert.ok(phases.length >= 9 && phases.every((p) => p === "paused"), phases.join());
+  const start = await Company.start(cluster, (l) => said.push(l)); assert.ok(said.some((l) => /had lost the addresses/.test(l))); assert.match(said.at(-1), /a slip.*Once more/); assert.deepEqual(Object.keys(start), Object.keys(ROLES)); assert.ok(phases.length >= 9 && phases.every((p) => p === "paused"), phases.join());
   assert.equal((await client.point.list()).length, 3); assert.equal((await client.machine.list()).length, 0); assert.equal((await client.network.list()).length, 0);
   assert.deepEqual(await Company.start(cluster), start); // made once
   const c = await Company.open(cluster, start), nets = new Set((await client.machine.list()).map((m) => m.devices.find((d) => d.kind === "net").network));
