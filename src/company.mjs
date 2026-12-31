@@ -54,9 +54,10 @@ export class Company {
     const { client } = cluster, all = (await client.point.list()).filter((p) => p.ready && p.labels?.role === "company-start" && p.labels.made === MADE), kept = Object.fromEntries(all.map((p) => [p.labels.computer, p]));
     if (names.every((r) => kept[r])) return kept;
     say("Making the company of three computers. This is done once and takes a minute or two...");
-    const tools = await cluster.workshop(TOOLS); let c;
-    try {
-      c = await Company.open(cluster, tools, "golden");
+    const tools = await cluster.workshop(TOOLS);
+    try { for (let tries = 1; ; tries++) { let c; const stopped = [];
+     try {
+      c = await Company.open(cluster, tools, "golden"); c.tell((e) => stopped.length < 50 && stopped.push(`${e.kind} ${e.computer ?? e.from} to ${e.to ?? e.into}:${e.port}`));
       for (const r of names) {
         const x = await c.run(r, ["sh", "-c", `set -e\n${FILES[r]}\necho ${ROLES[r]} > /etc/hostname; hostname ${ROLES[r]} 2>/dev/null || true; sed -i 's/${ROLES.web}/${ROLES[r]}/' /root/.bashrc\ncat > /opt/pay/ledger.py`], { input: PROGRAM });
         if (x.code !== 0) throw new Error(`${r} could not be made: ${x.err}`);
@@ -65,10 +66,11 @@ export class Company {
         if (r !== "web") (await cluster.launch(c.machines[r], ["/usr/sbin/sshd", "-D"], { keep: true, as: "sshd" })).exit?.catch(() => {});
         (await cluster.launch(c.machines[r], ["python3", "/opt/pay/ledger.py", r], { keep: true, as: "ledger" })).exit?.catch(() => {});
       }
-      const [ok, s] = await goesOn(c); if (!ok || story(s)) throw new Error(`the company does not work: ${story(s) || count(s)}`);
+      const [ok, s] = await goesOn(c); if (!ok || story(s)) throw new Error(`the company does not work: ${story(s) || count(s)}; links ${names.map((r) => `${r} ${s[r].links}`).join(", ")}; at ${names.map((r) => `${r} ${c.addresses[r]}`).join(", ")}; ${[...new Set(stopped)].slice(0, 6).join(", ") || "nothing was stopped"}`);
       for (const r of names) { const x = await c.run(r, ["sh", "-c", LOCK]); if (x.code !== 0) throw new Error(`the kernel of ${r} could not be locked: ${x.err}`); }
       return await c.save({ role: "company-start", attacker: "company", moment: "start", made: MADE });
-    } finally { await c?.remove(); await client.point.remove(tools).catch(() => {}); }
+     } catch (e) { if (tries >= 3) throw e; say(`That did not work (${e.message}). Once more...`); } finally { await c?.remove(); }
+    } } finally { await client.point.remove(tools).catch(() => {}); }
   }
 
   run(computer, command, options) { return this.cluster.run(this.machines[computer], command, options); }

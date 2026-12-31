@@ -197,7 +197,8 @@ test("a company is saved whole while held still, copied whole, and leaves nothin
   cluster.run = async (m, c, o) => { if (c[0] === "sh" && c[2] === "cat > /etc/hosts") hosts.push(o.input); return { code: 0, err: "", out: c[3] === "ask" ? JSON.stringify({ have: (n += 60), sent: n, acked: n, links: 1, broken: "" }) : "" }; };
   cluster.launch = async () => ({ exit: Promise.resolve() });
   const save = cluster.save.bind(cluster), phases = []; cluster.save = async (m, l) => { if (l.computer) for (const x of await client.machine.list()) phases.push(x.phase); return save(m, l); };
-  const start = await Company.start(cluster); assert.deepEqual(Object.keys(start), Object.keys(ROLES)); assert.ok(phases.length >= 9 && phases.every((p) => p === "paused"), phases.join());
+  const launch = cluster.launch; let slips = 1; const said = []; cluster.launch = async (...a) => { if (slips-- > 0) throw new Error("a slip"); return launch(...a); }; // the first try goes wrong, the next one does not
+  const start = await Company.start(cluster, (l) => said.push(l)); assert.match(said.at(-1), /a slip.*Once more/); assert.deepEqual(Object.keys(start), Object.keys(ROLES)); assert.ok(phases.length >= 9 && phases.every((p) => p === "paused"), phases.join());
   assert.equal((await client.point.list()).length, 3); assert.equal((await client.machine.list()).length, 0); assert.equal((await client.network.list()).length, 0);
   assert.deepEqual(await Company.start(cluster), start); // made once
   const c = await Company.open(cluster, start), nets = new Set((await client.machine.list()).map((m) => m.devices.find((d) => d.kind === "net").network));
