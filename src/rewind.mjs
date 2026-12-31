@@ -70,6 +70,14 @@ async function service() {
   if (await taken(Number(process.env.REWIND_SCREEN ?? 7700))) throw new Error("A trap is running here. Stop it first, with Ctrl+C in its own window.");
   await (rest[0] === "remove" ? uninstall({}) : install({ open: () => Cluster.open() }));
 }
+/** A look at whether kernels can be compared from outside, and what differs by itself. It only reads. */
+async function kernel() {
+  const { probe } = await import("./kernel.mjs"), cluster = await Cluster.open(), last = record.moments().at(-1), a = last?.attacker, all = record.moments(a);
+  try {
+    if (!last?.points) await probe({ cluster, start: await cluster.start(), points: [] });
+    else for (const r of ["web", "db"]) { console.log(`\n=== ${r}`); await probe({ cluster, start: (await Company.start(cluster))[r], points: await Promise.all([all[0], last].map(async (m) => [`Attacker ${a}, moment ${m.moment}`, await cluster.point(m.points[r])])) }); }
+  } finally { await cluster.close(); } process.exit(0);
+}
 async function clean() { const c = await Cluster.open(); const left = await c.clean({ saves: rest.includes("--saves") }); console.log(left.length ? left.join("\n") : "Clean."); await c.close(); }
 /** How fast, and how many at once: real copies, guarded, all inside at the same time. */
 async function bench(asked) {
@@ -100,6 +108,6 @@ async function proof(asked) {
   process.exit(bad ? 1 : 0);
 }
 async function company() { const cluster = await Cluster.open(); let bad = 1; try { ({ bad } = await tryCompany({ cluster })); } finally { await cluster.close(); } process.exit(bad ? 1 : 0); }
-const commands = { up, company, prove: () => proof(rest[0]), bench: () => bench(rest[0]), list, open: () => open(...rest), fresh, service, clean };
+const commands = { up, company, prove: () => proof(rest[0]), bench: () => bench(rest[0]), list, open: () => open(...rest), fresh, service, kernel, clean };
 if (!commands[what]) { console.log("usage: ./rewind up [company] [guest] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company | fresh | service [remove] | clean [--saves]"); process.exit(2); }
 try { await commands[what](); } catch (e) { console.error(e.message, e.failure ? JSON.stringify(e.failure) : ""); process.exit(1); }

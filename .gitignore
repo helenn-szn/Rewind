@@ -1,6 +1,7 @@
 node_modules/
 data/
 guard/guard
+guard/outside
 inside/settle
 inside/memory
 inside/rewind-guest

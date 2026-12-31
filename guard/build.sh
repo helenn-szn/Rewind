@@ -11,3 +11,5 @@ gcc -O2 -Wall -o guard guard.c -lbpf -lelf -lz
 gcc -Os -Wall -static -nostdlib -ffreestanding -fno-stack-protector -o ../inside/settle ../inside/settle.c
 # The one that tells what runs and what its programs hold in memory: see inside/memory.c.
 gcc -O2 -Wall -static -o ../inside/memory ../inside/memory.c
+# The one that reads a machine's memory from this server: see outside.c.
+gcc -O2 -Wall -o outside outside.c

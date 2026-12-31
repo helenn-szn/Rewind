@@ -3,7 +3,7 @@ cd "$(dirname "$(readlink -f "$0")")"
 [ -f ~/virtax-env ] && . ~/virtax-env
 export PATH="$HOME/.node22/bin:$PATH"
 [ -d node_modules/@xterm ] || npm install --silent --no-fund --no-audit || exit 1
-if [ "$REWIND_GUARD" != off ] && { [ ! -x guard/guard ] || [ ! -x inside/settle ] || [ inside/settle.c -nt inside/settle ] || [ ! -x inside/memory ] || [ inside/memory.c -nt inside/memory ] || [ guard/guard.bpf.c -nt guard/guard ] || [ guard/guard.c -nt guard/guard ]; }; then
+if [ "$REWIND_GUARD" != off ] && { [ ! -x guard/guard ] || [ ! -x inside/settle ] || [ inside/settle.c -nt inside/settle ] || [ ! -x inside/memory ] || [ ! -x guard/outside ] || [ guard/outside.c -nt guard/outside ] || [ inside/memory.c -nt inside/memory ] || [ guard/guard.bpf.c -nt guard/guard ] || [ guard/guard.c -nt guard/guard ]; }; then
   echo "Building the guard..."; guard/build.sh || exit 1
 fi
 if [ "$1" = service ] && [ "$2" != remove ] && { [ ! -x inside/rewind-guest ] || [ service/main.go -nt inside/rewind-guest ]; }; then
