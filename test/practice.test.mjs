@@ -111,6 +111,12 @@ test("only the hosts file as Rewind left it is taken for Rewind's own", async ()
   assert.ok(!ownHosts(f(hosts, "/etc/passwd"), hosts)); assert.ok(!ownHosts({ ...f(hosts), size: 9000 }, hosts)); assert.ok(!ownHosts(f(hosts), undefined));
 });
 
+test("a company's own payments are not taken for the tried program's doing", async () => {
+  const { ownWork } = await import("../src/whatif.mjs"), hosts = "127.0.0.1 localhost\n10.64.0.3 pay-prod-01 web\n10.64.0.4 pay-db-01 db\n10.64.0.2 pay-backup-01 backup\n";
+  const web = ownWork(hosts, "web"); assert.ok(web({ to: "10.64.0.4", port: 5432 })); assert.ok(!web({ to: "10.64.0.4", port: 22 })); assert.ok(!web({ to: "203.0.113.9", port: 5432 }));
+  assert.ok(ownWork(hosts, "db")({ to: "10.64.0.2", port: 8730 })); assert.ok(!ownWork(hosts, "backup")({ to: "10.64.0.4", port: 5432 })); assert.ok(!ownWork(undefined, "web")({ to: "10.64.0.4", port: 5432 }));
+});
+
 test("a comparison puts what differs first and drops nothing", async () => {
   const { telling } = await import("../src/whatif.mjs"), py = "/usr/local/lib/python3.13/json/__pycache__/x.cpython-313.pyc";
   assert.deepEqual(telling(["/root/.done", "/tmp/a", py], ["/tmp/a"]), { only: ["/root/.done"], rest: ["/tmp/a", py] });

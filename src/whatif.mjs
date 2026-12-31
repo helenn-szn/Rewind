@@ -39,6 +39,13 @@ export function telling(mine, other) {
 }
 function sort(a, b) { for (const k of ["added", "changed", "removed"]) { const [x, y] = [telling(a[k], b[k]), telling(b[k], a[k])]; a[k] = x.only; b[k] = y.only; (a.rest ??= []).push(...x.rest); (b.rest ??= []).push(...y.rest); } }
 
+/** A computer of a company goes on looking for the next one to pass payments to, at the address it had. That is the
+ *  company's own work, in every copy, and not the program's that is being tried. Any other port or address is told. */
+export function ownWork(hosts, computer) {
+  const next = { web: ["db", 5432], db: ["backup", 8730] }[computer], at = next && String(hosts ?? "").split("\n").map((l) => l.split(" ")).find((w) => w[2] === next[0])?.[0];
+  return (t) => Boolean(at) && t.to === at && t.port === next[1];
+}
+
 export async function whatIf({ cluster, record, attacker, moment, command, computer }) {
   const m = record.moment(attacker, moment); if (!m) throw new Error("There is no such moment.");
   if (typeof command !== "string" || !command.trim() || command.length > 4000) throw new Error("Give a command of up to 4000 characters.");
@@ -46,6 +53,8 @@ export async function whatIf({ cluster, record, attacker, moment, command, compu
   const point = await cluster.point(m.points?.[computer] ?? m.point), labels = { attacker: String(attacker), moment: String(moment) };
   const both = await Promise.allSettled([false, true].map((online) => one({ cluster, point, labels, command, online })));
   const bad = both.find((r) => r.status === "rejected"); if (bad) throw bad.reason;
+  const own = ownWork(m.points && record.all().find((e) => e.kind === "arrived" && e.attacker === attacker)?.hosts, computer);
+  for (const { value } of both) value.tried = value.tried.filter((t) => !own(t));
   sort(both[0].value, both[1].value);
   return record.add({ kind: "what-if", attacker, moment, ...(m.points ? { computer } : {}), command, without: both[0].value, withit: both[1].value });
 }
