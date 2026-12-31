@@ -54,9 +54,9 @@ export class Company {
   }
 
   /** The company as an attacker finds it, saved while at work: every attacker's copy starts from here. */
-  static async start(cluster, say = () => {}) {
+  static async start(cluster, say = () => {}, again = false) {
     const { client } = cluster, all = (await client.point.list()).filter((p) => p.ready && p.labels?.role === "company-start" && p.labels.made === MADE), kept = Object.fromEntries(all.map((p) => [p.labels.computer, p]));
-    if (names.every((r) => kept[r])) return kept;
+    if (!again && names.every((r) => kept[r])) return kept;
     say("Making the company of three computers. This is done once and takes a minute or two...");
     const tools = await cluster.workshop(TOOLS);
     try { for (let tries = 1; ; tries++) { let c; const stopped = [];
@@ -161,4 +161,18 @@ export async function tryCompany({ cluster, say = console.log, rounds = 5 }) {
   const left = [...await client.machine.list(), ...await client.network.list()].filter((x) => x.labels?.app === "rewind").length;
   say(`\n${bad ? `${bad} FAILED` : "All passed"}. ${left ? `${left} machines or networks are still there (a trap that is running has its own).` : "Nothing is left behind."}`);
   return { bad };
+}
+
+/** Makes the company anew, some times over, and lets go of what it made: the one in use, and every attack, stay as they are. */
+export async function builds({ cluster, times, say = console.log }) {
+  let bad = 0;
+  try {
+    for (let i = 1; i <= times; i++) {
+      const from = performance.now(), slips = []; let made;
+      try { made = await Company.start(cluster, (l) => { say(l); if (l.startsWith("That did not work")) slips.push(l); }, true); } catch (e) { slips.push(e.message); say(e.message); }
+      if (made) for (const p of Object.values(made)) await cluster.client.point.remove(p);
+      if (slips.length) bad++; say(`${slips.length ? "FAIL" : "PASS"}  company ${i} of ${times} made from nothing${slips.length ? "" : ", at the first try"}: ${Math.round((performance.now() - from) / 1000)} s`);
+    }
+  } finally { await cluster.clean(); }
+  say(bad ? `${bad} of ${times} did not work at the first try.` : `All ${times} worked at the first try.`); return { bad };
 }

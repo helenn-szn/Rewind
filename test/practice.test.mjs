@@ -201,6 +201,9 @@ test("a company is saved whole while held still, copied whole, and leaves nothin
   const start = await Company.start(cluster, (l) => said.push(l)); assert.ok(said.some((l) => /had lost the addresses/.test(l))); assert.match(said.at(-1), /a slip.*Once more/); assert.deepEqual(Object.keys(start), Object.keys(ROLES)); assert.ok(phases.length >= 9 && phases.every((p) => p === "paused"), phases.join());
   assert.equal((await client.point.list()).length, 3); assert.equal((await client.machine.list()).length, 0); assert.equal((await client.network.list()).length, 0);
   assert.deepEqual(await Company.start(cluster), start); // made once
+  const { builds } = await import("../src/company.mjs"), lines = []; assert.deepEqual(await builds({ cluster, times: 2, say: (l) => lines.push(l) }), { bad: 0 }); // made anew, and only that let go
+  assert.equal(lines.filter((l) => /^PASS .* at the first try/.test(l)).length, 2); assert.deepEqual((await client.point.list()).map((p) => p.id).sort(), Object.values(start).map((p) => p.id).sort());
+  slips = 1; assert.deepEqual(await builds({ cluster, times: 1, say: () => {} }), { bad: 1 }); assert.deepEqual(await Company.start(cluster), start); // a try too many is told
   const c = await Company.open(cluster, start), nets = new Set((await client.machine.list()).map((m) => m.devices.find((d) => d.kind === "net").network));
   assert.equal(nets.size, 1); for (const [r, a] of Object.entries(c.addresses)) assert.ok(hosts.at(-1).includes(`${a} ${ROLES[r]} ${r}`)); assert.deepEqual((await client.machine.list()).map((m) => m.name).sort(), Object.values(ROLES).sort());
   cluster.save = async (m, l) => { if (l.computer === "db") throw new Error("no room"); return save(m, l); };
