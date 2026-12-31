@@ -66,6 +66,8 @@ On one boxd machine (16 vCPU, 32 GB, itself a virtual machine), virtax 0.1.25, 2
 
 ## Ask every moment
 
+![One question to six saved moments. The answer changed twice: a note appeared after one command and was gone after the next](docs/ask-every-moment.png)
+
 One command is run in a copy of every saved moment of an attack, five copies at a time, each with its guard. Moments that say the same are put together, so what is left is where the answer changed: when a file first appeared, or when a setting was altered. On our server, six moments were asked in 1.7 s, and a file that was there for one step only was found. It is like searching a night of camera film by asking, not by watching. The copies answer with their own tools, so what an attacker hides from those stays hidden here: *Check the disk* is for that.
 
 ## A whole company
