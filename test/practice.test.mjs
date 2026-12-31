@@ -1,6 +1,6 @@
 // The whole visit against the toolkit's pretend virtax: real SSH, real bash on this computer, no real machine.
 import test from "node:test"; import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process"; import { mkdtempSync, rmSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
+import { spawn, spawnSync } from "node:child_process"; import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
 import ssh2 from "ssh2"; import { control } from "virtax/testing";
 import { Cluster, sleep } from "../src/cluster.mjs"; import { Record } from "../src/record.mjs"; import { openDoor, Typed } from "../src/receptionist.mjs";
 
@@ -47,6 +47,15 @@ test("a guest from the internet needs their own password, few get in, and the do
   await assert.rejects(come("only-for-helen-91")); assert.equal(record.all().filter((e) => e.kind === "arrived").length, 1); assert.ok(!JSON.stringify(record.all()).includes("only-for-helen"));
   await left; await assert.rejects(come("only-for-helen-91")); // its time is over
   for (const x of open) x.end(); await sleep(400); await door.close(); await cluster.clean({ saves: true }); await cluster.close(); await pretend.close();
+});
+
+test("a fresh start removes the saves of attacks, keeps what they start from, and puts the record aside", async () => {
+  const pretend = await control({ exec: () => ({ output: "", code: 0 }) }), cluster = await Cluster.open(), { client } = cluster, start = await cluster.start(), m = (await cluster.copy(start, "attacker")).machine, dir = mkdtempSync(join(tmpdir(), "rt-")), record = new Record(dir);
+  await cluster.save(m, { attacker: "1", moment: "1" }); record.add({ kind: "arrived", attacker: 1 }); assert.deepEqual(await cluster.clean({ attacks: true }), []);
+  assert.deepEqual((await client.point.list()).map((p) => p.id), [start.id]); const to = record.aside(); assert.match(readFileSync(to, "utf8"), /arrived/); assert.equal(record.nextAttacker(), 1); assert.equal(new Record(dir).all().length, 0);
+  const G = 2 ** 30, room = async (used) => { client.cluster.pool = async () => ({ reserve: 4 * G, volumes: [{ size: 40 * G, used, handed: used }] }); return cluster.room(); };
+  assert.equal((await room(10 * G)).left, 26 * G); assert.ok(!(await room(10 * G)).low); assert.ok((await room(33 * G)).low); assert.equal((await room(39 * G)).left, 0);
+  await cluster.close(); await pretend.close();
 });
 
 test("a machine virtax cannot remove holds up nothing else", async () => {

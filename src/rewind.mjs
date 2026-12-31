@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// rewind up [company] [guest] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company | clean [--saves]
+// rewind up [company] [guest] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company | fresh | clean [--saves]
 import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { hostname, release } from "node:os";
@@ -19,6 +19,7 @@ async function up() {
   for (const p of [Number(process.env.REWIND_PORT ?? 2222), Number(process.env.REWIND_SCREEN ?? 7700)]) if (p && (await taken(p))) throw new Error(`A trap is already running here (port ${p} is taken). Stop it with Ctrl+C in its own window, or, if that window is gone, with:\n\n  pkill -INT -f '[r]ewind.mjs up'\n\nThen wait a few seconds and set the trap again.`);
   const cluster = await Cluster.open();
   for (const l of await cluster.clean({ say: console.log })) console.log(`Left over, and tried again next time: ${l}`);
+  const room = await cluster.room().catch((e) => ({ words: `The room in virtax's pool is not known (${e.message})` })); console.log(`${room.words}.${room.low ? " THAT IS LOW: saves may soon wait for room. ./rewind fresh removes the saves of all attacks so far." : ""}`);
   const whole = rest.includes("company"), guests = rest.includes("guest") && { password: randomBytes(12).toString("base64url"), most: 2, minutes: 30 };
   if (guests && !cluster.guarded) throw new Error("The guard is off (REWIND_GUARD=off), so no guest from the internet is let in.");
   const made = whole ? { company: await Company.start(cluster, console.log) } : (console.log("Preparing the fake server..."), { start: await cluster.start() });
@@ -54,6 +55,14 @@ async function open(attacker, moment, computer = "web") {
   for await (const b of shell.output) stdout.write(b);
   stdin.setRawMode?.(false); stdin.pause(); await cluster.remove(machine, guard); await cluster.close(); process.exit(0);
 }
+/** Begins again with no attacks. Their saves are removed for good; what was written down is put aside and kept. */
+async function fresh() {
+  if (await taken(Number(process.env.REWIND_SCREEN ?? 7700))) throw new Error("A trap is running here. Stop it first, with Ctrl+C in its own window.");
+  const c = await Cluster.open(); console.log(`Before: ${(await c.room()).words}.`);
+  for (const l of await c.clean({ attacks: true, patience: 180000, say: console.log })) console.log(`Left over: ${l}`);
+  const to = record.aside(); if (to) console.log(`What was written down is kept in ${to}`);
+  await new Promise((r) => setTimeout(r, 5000)); console.log(`After:  ${(await c.room()).words}. The next attacker is attacker 1.`); await c.close();
+}
 async function clean() { const c = await Cluster.open(); const left = await c.clean({ saves: rest.includes("--saves") }); console.log(left.length ? left.join("\n") : "Clean."); await c.close(); }
 /** How fast, and how many at once: real copies, guarded, all inside at the same time. */
 async function bench(asked) {
@@ -84,6 +93,6 @@ async function proof(asked) {
   process.exit(bad ? 1 : 0);
 }
 async function company() { const cluster = await Cluster.open(); let bad = 1; try { ({ bad } = await tryCompany({ cluster })); } finally { await cluster.close(); } process.exit(bad ? 1 : 0); }
-const commands = { up, company, prove: () => proof(rest[0]), bench: () => bench(rest[0]), list, open: () => open(...rest), clean };
-if (!commands[what]) { console.log("usage: ./rewind up [company] [guest] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company | clean [--saves]"); process.exit(2); }
+const commands = { up, company, prove: () => proof(rest[0]), bench: () => bench(rest[0]), list, open: () => open(...rest), fresh, clean };
+if (!commands[what]) { console.log("usage: ./rewind up [company] [guest] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company | fresh | clean [--saves]"); process.exit(2); }
 try { await commands[what](); } catch (e) { console.error(e.message, e.failure ? JSON.stringify(e.failure) : ""); process.exit(1); }

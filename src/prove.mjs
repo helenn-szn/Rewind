@@ -15,6 +15,7 @@ export async function prove({ cluster, directory, copies = 5, saves = 100, say =
   const { client } = cluster, rows = [], ours = { machine: new Set(), point: new Set(), network: new Set(), disk: new Set() }, open = new Map(), points = [];
   const check = (what, ok, detail = "") => { rows.push({ what, ok: Boolean(ok), detail }); say(`  ${ok ? "PASS" : "FAIL"}  ${what}${detail ? `: ${detail}` : ""}`); return ok; };
   const clock = async (f) => { const t = performance.now(), r = await f(); return [r, performance.now() - t]; };
+  const room = await cluster.room(); say(`${room.words}.${room.low ? " That is low." : ""}`); if (!room.left) throw new Error("There is no room for the proof. ./rewind fresh removes the saves of all attacks so far.");
   const start = await cluster.start(), taps = checkpoints(), run = String(Date.now()); let n = 0;
 
   const keep = async ({ machine, guard }) => {
