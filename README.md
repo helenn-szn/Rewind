@@ -121,6 +121,10 @@ flowchart LR
   V -- "own network only, no egress" --> N[The machine's network]
 ```
 
+## Attacked over the internet
+
+On 31 December 2026 one of us attacked it from his own laptop, over the internet, with `./rewind up company guest` and a raw port of boxd in front of it. Twelve moments of the whole company were saved in eight minutes. His program's two tries to get out were stopped, though he himself was connected from outside all along. Afterwards, all 12 moments were asked in 2.8 s when the payments disappeared, the company was live again in 549 ms with the payments back, the file he hid was found on the saved disk in 7.9 s, and the program that had deleted its own file was found in memory in 0.7 s.
+
 ## Proof
 
 `./rewind prove` runs on real machines and exits with an error if any check fails:
@@ -180,7 +184,7 @@ Some choices worth knowing:
 
 ## What it does not do
 
-- It is a prototype. We have only attacked it ourselves, and the front door listens on `127.0.0.1` on purpose. Do not open it to strangers: `guest` is for one person you know.
+- It is a prototype. We have only attacked it ourselves, once from another laptop over the internet, and the front door listens on `127.0.0.1` on purpose. Do not open it to strangers: `guest` is for one person you know.
 - virtax keeps up to 64 memory layers for a machine. Past 32 it merges old ones in the background even while saves hold them. A very fast run of commands could outrun it. A save that fails is reported and recorded, not hidden.
 - virtax counts a copy's full 1 GiB when it decides what fits, though a copy takes far less. So our 32 GB server holds just under 30 copies at once, and one more is refused.
 - Every moment takes room in virtax's pool, and nothing is removed by itself. When only the pool's reserve is left, virtax has disks wait for room, and work on them waits too: we ran into this. `rewind up` now tells the room left and warns early.
