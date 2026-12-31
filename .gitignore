@@ -11,3 +11,4 @@ __pycache__/
 direct.mjs
 test/server/guard
 test/server/result.*
+replay/first
