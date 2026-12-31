@@ -133,11 +133,12 @@ flowchart LR
 6. An attacker hides a file by swapping `ls` for one that leaves it out. On their computer it is not listed. A clean machine must find it on the saved disk, with what it says, and mark it as hidden.
 7. Every machine, disk, network and save it made must be gone.
 
-On our boxd machine, 29 December 2026: **23 of 23 passed**.
+On our boxd machine, 31 December 2026: **26 of 26 passed**.
 
 | Check | What we saw |
 | --- | --- |
 | Five copies, all running at once | Same process, same secret in memory, same deleted file still open |
+| A search of the save's memory | The secret found in the right process, 19 MiB in 723 ms, with what was in its deleted file. A word that is not there found in none |
 | A change in one copy | In no other copy, and not in the save |
 | A save's disk, copied before and after its machine wrote on | The same: 4,949 files compared |
 | Five copies trying each other, 20 ways | None got through |
@@ -145,10 +146,10 @@ On our boxd machine, 29 December 2026: **23 of 23 passed**.
 | A copy on its own network, virtax alone | Timed out. No internet, no name lookups |
 | The same with the guard | Nothing got out, and all 9 tries were told |
 | Switching off during a save | The save was cut short and refused, and no half save was left. In a run before it, the save finished first and was whole |
-| 100 saves in a row | None refused. Median of the first ten 32 ms, of the last ten 36 ms, slowest 65 ms |
+| 100 saves in a row | None refused. Median of the first ten 71 ms, of the last ten 44 ms, slowest 168 ms. In an earlier run on 29 December 32 ms, 36 ms and 65 ms |
 | Moments 1, 51 and 100, opened again | Each as it was |
-| A hidden file | Not listed on the attacker's computer. Found on the saved disk with its contents, and marked as hidden. 4,990 files compared, 6.0 s in all |
-| Left behind | Nothing: 19 machines, 105 saves, 18 networks and 131 disks made and removed |
+| A hidden file | Not listed on the attacker's computer. Found on the saved disk with its contents, and marked as hidden. 4,990 files compared, 6.1 s in all |
+| Left behind | Nothing: 22 machines, 105 saves, 21 networks and 134 disks made and removed |
 
 `npm test` runs the same checks against machines that are broken on purpose, to see them fail.
 
