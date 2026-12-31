@@ -142,7 +142,8 @@ export class Cluster {
     const ours = (x) => x.labels?.app === TAG, left = [];
     const each = async (list, f) => { for (const x of list.filter(ours)) await f(x).catch((e) => left.push(`${x.name}: ${e.message}`)); };
     await each(await this.client.machine.list(), (m) => this.remove(m));
-    if (saves) await each(await this.client.point.list(), (p) => this.client.point.remove(p));
+    // An attack is kept. What a proof or a check that was cut short left behind is not.
+    await each((await this.client.point.list()).filter((p) => saves || /^(prove-|disk-|bench$)/.test(p.labels?.attacker ?? "")), (p) => this.client.point.remove(p));
     await each(await this.client.network.list(), (n) => this.client.network.remove(n));
     return left;
   }

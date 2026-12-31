@@ -7,6 +7,8 @@ import { sleep } from "./cluster.mjs";
 import { compare, look } from "./disk.mjs";
 import { search } from "./memory.mjs";
 const PROGRAM = readFileSync(new URL("../inside/prove.py", import.meta.url), "utf8");
+/** Nothing here may wait for ever: what takes far too long is told by name, and the proof goes on to clear up. */
+const within = (work, what, seconds = 90) => { let late; return Promise.race([work, new Promise((_, no) => { late = setTimeout(() => no(new Error(`${what} did not end in ${seconds} s`)), seconds * 1000); })]).finally(() => clearTimeout(late)); };
 const middle = (a) => Math.round(a.toSorted((x, y) => x - y)[Math.floor(a.length / 2)]);
 
 export async function prove({ cluster, directory, copies = 5, saves = 100, say = console.log, patience = 20000, disk: read = look, compare: differ = compare, memory: recall = search }) {
@@ -20,12 +22,12 @@ export async function prove({ cluster, directory, copies = 5, saves = 100, say =
     for (const d of (await client.machine.get(machine)).devices ?? []) d.kind === "net" ? ours.network.add(d.network) : ours.disk.add(d.disk);
     const tried = []; guard?.tell((t) => tried.push(t)); return { machine, guard, tried };
   };
-  const copy = async (point) => keep(await cluster.copy(point, "prove"));
+  const copy = async (point) => keep(await within(cluster.copy(point, "prove"), "opening a copy"));
   const bare = async (point, network) => keep({ machine: await cluster.unguarded(point, network) });
-  const drop = async (c) => { open.delete(c.machine.id); await cluster.remove(c.machine, c.guard); };
-  const save = async (c) => { const p = await cluster.save(c.machine, { attacker: `prove-${run}`, moment: String(++n) }); points.push(p); ours.point.add(p.id); for (const d of Object.values(p.disks ?? {})) ours.disk.add(d); return p; };
-  const inside = async (c, ...words) => { const r = await cluster.run(c.machine, ["python3", "-c", PROGRAM, ...words]); try { return JSON.parse(r.out); } catch { throw new Error(`no answer from inside a copy: ${(r.err || r.out).trim().split("\n").at(-1)}`); } };
-  const sh = async (c, line) => (await cluster.run(c.machine, ["sh", "-c", line])).out.trim();
+  const drop = async (c) => { open.delete(c.machine.id); await within(cluster.remove(c.machine, c.guard), "removing a copy"); };
+  const save = async (c) => { const p = await within(cluster.save(c.machine, { attacker: `prove-${run}`, moment: String(++n) }), "a save"); points.push(p); ours.point.add(p.id); for (const d of Object.values(p.disks ?? {})) ours.disk.add(d); return p; };
+  const inside = async (c, ...words) => { const r = await within(cluster.run(c.machine, ["python3", "-c", PROGRAM, ...words]), "asking a copy"); try { return JSON.parse(r.out); } catch { throw new Error(`no answer from inside a copy: ${(r.err || r.out).trim().split("\n").at(-1)}`); } };
+  const sh = async (c, line) => (await within(cluster.run(c.machine, ["sh", "-c", line]), "a command in a copy")).out.trim();
   const address = async (c) => (await client.machine.net(c.machine, "main")).ip;
 
   try {
@@ -99,24 +101,25 @@ export async function prove({ cluster, directory, copies = 5, saves = 100, say =
       try { const [s, t] = await clock(() => save(long)); kept.push([i, s]); ms.push(t); } catch (e) { missed.push(`${i}: ${e.message}`); }
     }
     check(`${saves} saves in a row`, missed.length === 0, missed.length ? `${missed.length} refused, first ${missed[0]}` : `first ten ${middle(ms.slice(0, 10))} ms, last ten ${middle(ms.slice(-10))} ms, slowest ${Math.round(Math.max(...ms))} ms`);
-    let right = 0; const picks = [...new Set([0, Math.floor(kept.length / 2), kept.length - 1])].map((i) => kept[i]).filter(Boolean);
+    say("  Opening an old, a middle and the newest of them again..."); let right = 0; const picks = [...new Set([0, Math.floor(kept.length / 2), kept.length - 1])].map((i) => kept[i]).filter(Boolean);
     for (const [i, s] of picks) { const c = await copy(s); if ((await inside(c, "ask")).note === `step ${i}`) right++; await drop(c); }
     check("old, middle and newest open as they were", picks.length > 0 && right === picks.length, picks.map(([i]) => i).join(", "));
 
     say("\n6. An attacker who hides a file, against the saved disk read from outside");
-    const liar = await copy(moment);
+    say("  Hiding a file and reading the disk. This takes about ten seconds..."); const liar = await copy(moment);
     await sh(liar, `echo stolen > /root/kept-secret.txt; mv /usr/bin/ls /usr/bin/ls.real; printf '#!/bin/sh\\n/usr/bin/ls.real "$@" | grep -v -e kept-secret -e ls.real\\n' > /usr/bin/ls; chmod 755 /usr/bin/ls`);
     const claims = await sh(liar, "ls -A /root"), lied = await save(liar); await drop(liar);
     check("on the attacker's computer, the file is not listed", claims !== "" && !claims.includes("kept-secret"), claims.replace(/\n/g, " "));
-    const told = await read({ cluster, from: moment, to: lied, watch: (kind, id) => ours[kind].add(id) }), found = told.added.find((f) => f.path === "/root/kept-secret.txt");
+    const told = await within(read({ cluster, from: moment, to: lied, watch: (kind, id) => ours[kind].add(id) }), "reading the saved disk", 180), found = told.added.find((f) => f.path === "/root/kept-secret.txt");
     check("a clean machine finds it on the saved disk, with what it says", found?.text === "stolen\n", `${told.files} files read, ${(told.ms / 1000).toFixed(1)} s in all`);
     check("it is marked as hidden, and the changed ls is found too", told.hidden.includes("/root/kept-secret.txt") && told.changed.some((f) => f.path === "/usr/bin/ls"), told.unasked ?? `hidden: ${told.hidden.join(", ")}`);
     check("nothing the attacker left alone is reported", !told.removed.includes("/srv/payments/customers.csv") && ![...told.added, ...told.changed].some((f) => f.path.startsWith("/srv/")));
   } catch (e) { check("all steps ran", false, e.message); }
 
   say("\n7. What is left behind");
-  for (const c of [...open.values()]) await cluster.remove(c.machine, c.guard).catch((e) => say(`  ${e.message}`));
-  for (const p of points) await client.point.remove(p).catch((e) => say(`  ${e.message}`));
+  say(`  Removing ${points.length} saves and all else...`);
+  for (const c of [...open.values()]) await within(cluster.remove(c.machine, c.guard), "removing a copy").catch((e) => say(`  ${e.message}`));
+  for (const p of points) await within(client.point.remove(p), "removing a save").catch((e) => say(`  ${e.message}`));
   let left; for (const from = performance.now(); ; await sleep(250)) {
     left = []; for (const kind of Object.keys(ours)) for (const x of await client[kind].list()) if (ours[kind].has(x.id)) left.push(`${kind} ${x.id}`);
     left.push(...[...checkpoints()].filter((t) => !taps.has(t)).map((t) => `checkpoint ${t}`));
