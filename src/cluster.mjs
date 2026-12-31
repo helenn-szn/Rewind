@@ -137,14 +137,21 @@ export class Cluster {
     for (const d of (seen.devices ?? []).filter((d) => d.kind === "net")) await this.client.network.remove(d.network).catch(() => {});
   }
 
-  /** Removes all Rewind made and nothing else: it goes by the label, never by name. */
-  async clean({ saves = false } = {}) {
-    const ours = (x) => x.labels?.app === TAG, left = [];
-    const each = async (list, f) => { for (const x of list.filter(ours)) await f(x).catch((e) => left.push(`${x.name}: ${e.message}`)); };
-    await each(await this.client.machine.list(), (m) => this.remove(m));
+  /** Removes all Rewind made and nothing else: it goes by the label, never by name. What virtax does not remove within
+   *  `patience` ms is told and left for the next time, so that one machine that is stuck does not hold up all else. */
+  async clean({ saves = false, patience = 30000, say = () => {} } = {}) {
+    const { client } = this, left = [];
+    const each = async (what, list, f) => {
+      const todo = list.filter((x) => x.labels?.app === TAG); if (!todo.length) return; say(`Clearing away ${todo.length} old ${what}${todo.length === 1 ? "" : "s"}...`);
+      let late; const over = new Promise((r) => { late = setTimeout(r, patience, "over"); }), still = new Set(todo);
+      const work = Promise.all(Array.from({ length: 8 }, async () => { for (let x; (x = todo.shift()); ) await f(x).catch((e) => left.push(`${x.name}: ${e.message}`)).finally(() => still.delete(x)); }));
+      if ((await Promise.race([work, over])) === "over") { todo.length = 0; left.push(`${still.size} ${what}${still.size === 1 ? "" : "s"} virtax did not remove in ${patience / 1000} s: ${[...still].slice(0, 3).map((x) => x.name).join(", ")}`); }
+      clearTimeout(late);
+    };
+    await each("machine", await client.machine.list(), (m) => this.remove(m));
     // An attack is kept. What a proof or a check that was cut short left behind is not.
-    await each((await this.client.point.list()).filter((p) => saves || /^(prove-|disk-|bench$)/.test(p.labels?.attacker ?? "")), (p) => this.client.point.remove(p));
-    await each(await this.client.network.list(), (n) => this.client.network.remove(n));
+    await each("save", (await client.point.list()).filter((p) => saves || /^(prove-|disk-|bench$)/.test(p.labels?.attacker ?? "")), (p) => client.point.remove(p));
+    await each("network", await client.network.list(), (n) => client.network.remove(n));
     return left;
   }
   close() { return this.client.close(); }

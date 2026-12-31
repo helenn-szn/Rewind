@@ -49,6 +49,14 @@ test("a guest from the internet needs their own password, few get in, and the do
   for (const x of open) x.end(); await sleep(400); await door.close(); await cluster.clean({ saves: true }); await cluster.close(); await pretend.close();
 });
 
+test("a machine virtax cannot remove holds up nothing else", async () => {
+  const pretend = await control({ exec: () => ({ output: "", code: 0 }) }), cluster = await Cluster.open(), { client } = cluster, start = await cluster.start(), stuck = (await cluster.copy(start, "prove")).machine;
+  for (let i = 0; i < 12; i++) await cluster.save(stuck, { attacker: "prove-1", moment: String(i) }); const kept = await cluster.save(stuck, { attacker: "3", moment: "1" }); await cluster.copy(start, "prove");
+  const remove = cluster.remove.bind(cluster); cluster.remove = (m) => (m.id === stuck.id ? new Promise(() => {}) : remove(m));
+  const left = await cluster.clean({ patience: 400 }); assert.match(left.join(), /1 machine virtax did not remove/); assert.deepEqual((await client.machine.list()).map((m) => m.id), [stuck.id]);
+  assert.deepEqual((await client.point.list()).map((p) => p.id).sort(), [start.id, kept.id].sort()); await cluster.close(); await pretend.close();
+});
+
 test("the proof passes on machines that keep apart, and fails on ones that do not", { timeout: 60000 }, async () => {
   const { prove } = await import("../src/prove.mjs");
   for (const broken of [false, "memory shared", "network open", "network left"]) {

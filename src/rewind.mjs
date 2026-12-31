@@ -18,7 +18,7 @@ const taken = (port) => new Promise((ok, no) => { const s = createServer(); s.on
 async function up() {
   for (const p of [Number(process.env.REWIND_PORT ?? 2222), Number(process.env.REWIND_SCREEN ?? 7700)]) if (p && (await taken(p))) throw new Error(`A trap is already running here (port ${p} is taken). Stop it with Ctrl+C in its own window, or, if that window is gone, with:\n\n  pkill -INT -f '[r]ewind.mjs up'\n\nThen wait a few seconds and set the trap again.`);
   const cluster = await Cluster.open();
-  for (const l of await cluster.clean()) console.log(`left over: ${l}`);
+  for (const l of await cluster.clean({ say: console.log })) console.log(`Left over, and tried again next time: ${l}`);
   const whole = rest.includes("company"), guests = rest.includes("guest") && { password: randomBytes(12).toString("base64url"), most: 2, minutes: 30 };
   if (guests && !cluster.guarded) throw new Error("The guard is off (REWIND_GUARD=off), so no guest from the internet is let in.");
   const made = whole ? { company: await Company.start(cluster, console.log) } : (console.log("Preparing the fake server..."), { start: await cluster.start() });
