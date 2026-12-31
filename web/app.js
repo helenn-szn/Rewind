@@ -79,7 +79,7 @@ function draw() {
   $("ifs-title").hidden = !a.ifs.length;
   $("ifs").replaceChildren(...a.ifs.map((e) => { const li = el("li", {}, el("button", { type: "button", onclick: () => { shut(); looking = every = false; moment = e.moment; computer = e.computer ?? "web"; follow = false; result = e; asking = true; draw(); } }, el("time", { textContent: clock(e.at) }), el("code", { textContent: e.command }))); li.setAttribute("aria-current", result === e); return li; }));
   $("polls-title").hidden = !a.polls.length;
-  $("polls").replaceChildren(...a.polls.map((e) => { const li = el("li", {}, el("button", { type: "button", onclick: () => { shut(); asking = result = looking = undefined; every = true; poll = e; computer = e.computer ?? "web"; $("command").value = e.command; draw(); } }, el("time", { textContent: clock(e.at) }), el("code", { textContent: e.command }))); li.setAttribute("aria-current", Boolean(every) && poll === e); return li; }));
+  $("polls").replaceChildren(...a.polls.map((e) => { const li = el("li", {}, el("button", { type: "button", onclick: () => { shut(); asking = result = looking = undefined; every = true; poll = e; computer = e.computer ?? "web"; $("command").value = e.command; draw(); firstChange(); } }, el("time", { textContent: clock(e.at) }), el("code", { textContent: e.command }))); li.setAttribute("aria-current", Boolean(every) && poll === e); return li; }));
   $("report").hidden = $("every").hidden = false; $("every").textContent = every ? "Back to the recording" : "Ask every moment";
   $("steps").querySelector("[aria-current=true]")?.scrollIntoView({ block: "nearest" });
   preview();
@@ -111,24 +111,26 @@ async function preview() {
 }
 let polling = false;
 function answers() {
-  $("run").disabled = polling; $("run").textContent = polling ? "Asking…" : "Ask them all";
+  $("command").rows = 1; $("run").disabled = polling; $("run").textContent = polling ? "Asking…" : "Ask them all";
   const all = attackers.get(chosen).moments, at = (n) => all.find((m) => m.moment === n), after = (n) => (n === 1 ? "logged in" : at(n)?.why);
-  const plain = (r) => (r.failed ? `Could not be asked: ${r.failed}` : r.output.replace(/\x1b(\[[0-9;?]*[ -/]*[@-~]|.)/g, "").trimEnd() || `(printed nothing, code ${r.code})`);
+  const plain = (r) => (r.failed ? `Could not be asked: ${r.failed}` : r.output.replace(/\x1b(\[[0-9;?]*[ -/]*[@-~]|.)/g, "").trimEnd() || (r.code ? `(printed nothing, code ${r.code})` : "(nothing)"));
   $("both").replaceChildren(...(poll ? [el("section", {}, el("h3", { textContent: poll.runs.length === 1 ? "The same answer in every moment" : `The answer changed ${poll.runs.length === 2 ? "once" : `${poll.runs.length - 1} times`}` }),
     ...poll.runs.map((r, i) => el("div", { className: i ? "run new" : "run" }, el("h4", { textContent: `${i ? "Changed at" : "From"} ${clock(at(r.from)?.at)}, after: ${after(r.from)}` }), el("pre", { textContent: plain(r) }), el("button", { type: "button", textContent: `Go to this moment${r.count > 1 ? `. The next ${r.count - 1 === 1 ? "one says" : `${r.count - 1} say`} the same` : ""}`, onclick: () => go(r.from) }))))] : []));
-  if (!polling) note(poll ? `${count(poll.asked, "copy", "copies")} opened, asked and closed in ${(poll.ms / 1000).toFixed(1)} s.${poll.left ? ` The ${poll.left} oldest moments were not asked.` : ""} The copies answered with their own tools: to look past those, check the disk.` : "Try: ls /root");
+  if (!polling) note(poll ? `${count(poll.asked, "copy", "copies")} opened, asked and closed in ${(poll.ms / 1000).toFixed(1)} s.${poll.left ? ` The ${poll.left} oldest moments were not asked.` : ""} To look past the attacker's own tools, check the disk.` : "Try: ls /root");
 }
+/** Brings the first change into view, under the heading. */
+function firstChange() { const b = $("both"), f = b.querySelector(".run.new"); if (f) b.scrollTop += f.getBoundingClientRect().top - b.getBoundingClientRect().top - 8; }
 async function askAll() {
   const command = $("command").value.trim(); if (!command || polling) return;
   const at = [chosen, computer]; polling = true; poll = undefined; answers(); note(`Opening a copy of each of ${count(attackers.get(chosen).moments.length, "moment")}…`); let said, bad;
   try { said = await ask("every", { attacker: chosen, command, computer }, 300); } catch (e) { bad = e.message; }
   polling = false; if (!every || live || chosen !== at[0] || computer !== at[1]) return draw();
-  if (said) { poll = attackers.get(chosen).polls.find((x) => x.at === said.at) ?? said; draw(); } else { answers(); note(`Could not ask: ${bad}`, true); }
+  if (said) { poll = attackers.get(chosen).polls.find((x) => x.at === said.at) ?? said; draw(); firstChange(); } else { answers(); note(`Could not ask: ${bad}`, true); }
 }
 $("every").onclick = () => { every = !every; poll = asking = result = looking = undefined; previewed = undefined; if (live) shut(); $("command").value = ""; draw(); if (every) $("command").focus(); };
 let running = false;
 function compare() {
-  $("run").disabled = running; $("run").textContent = running ? "Running…" : "Run in both";
+  $("command").rows = 2; $("run").disabled = running; $("run").textContent = running ? "Running…" : "Run in both";
   if (result) $("command").value = result.command;
   $("both").replaceChildren(...(result ? [side(result.without), side(result.withit)] : []));
   if (!running) note(result ? "Both copies are gone. This result is kept, and is in the report." : "The pretend internet answers every address. Nothing sent to it leaves the copy.");
