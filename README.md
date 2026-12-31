@@ -187,4 +187,4 @@ All of the code here was written during the hackathon, from 28 December 2026. It
 
 ## Licence
 
-[MIT](LICENSE). The eBPF programs, `guard/guard.bpf.c` and `test/server/guard.bpf.c`, are [GPL-2.0](LICENSE-GPL-2.0), as the kernel functions they use ask for.
+[MIT](LICENSE). The eBPF programs, `guard/guard.bpf.c` and `test/server/guard.bpf.c`, are [GPL-2.0](LICENSE-GPL-2.0), as the kernel functions they use ask for. The typeface in `web/fonts` is Geist, under its own [open licence](web/fonts/LICENSE).

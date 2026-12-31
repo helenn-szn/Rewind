@@ -20,7 +20,7 @@ const moved = (e) => `Went from ${called[e.from]} to ${called[e.into]}${e.port =
 const reach = (t) => (t.computer && t.computer !== "web" ? `From ${called[t.computer]}: ` : "") + (t.name ? `Looked up ${t.name}. Stopped.` : `Tried to reach ${t.to}${t.port ? ` on port ${t.port}` : ""}. Stopped.`);
 
 let attackers = new Map(), chosen, moment, follow = true, ready = false, live, asking, result, looking, every, poll, computer = "web";
-const theme = { background: "#0f1420", foreground: "#dde3f2", cursor: "#ffc163", selectionBackground: "#3a4768" };
+const theme = { background: "#12151d", foreground: "#dfe3ee", cursor: "#5fe3b1", selectionBackground: "#39415a" };
 let term, fit;
 function clear() { term?.dispose(); term = fit = undefined; $("glass").replaceChildren(); }
 function glass(size, input) {
@@ -67,10 +67,10 @@ const draws = (tag, props, ...kids) => { const e = document.createElementNS("htt
 function map(a) {
   const lanes = a.moments.some((m) => m.computers) ? ["web", "db", "backup"] : ["web"], n = a.items.length, on = way(a), high = (c) => ((Math.max(0, lanes.indexOf(c)) + 0.5) / lanes.length) * 100, left = (i) => (n < 2 ? 0 : (i / (n - 1)) * 100);
   document.querySelector(".map").style.setProperty("--lanes", lanes.length); $("computers").classList.toggle("alone", lanes.length === 1);
-  for (const b of $("computers").querySelectorAll("button")) { b.hidden = !lanes.includes(b.dataset.computer); b.setAttribute("aria-pressed", b.dataset.computer === computer); if (b.dataset.computer === "web") b.textContent = lanes.length > 1 ? "Website" : "The server"; }
+  for (const b of $("computers").querySelectorAll("button")) { b.hidden = !lanes.includes(b.dataset.computer); b.setAttribute("aria-pressed", b.dataset.computer === computer); if (b.dataset.computer === "web") b.lastElementChild.textContent = lanes.length > 1 ? "Website" : "Server"; }
   $("ticks").replaceChildren(...a.items.map((e, i) => { if (e.kind === "moved") return ""; const t = el("i", { className: `tick ${e.kind}${e.moment === moment && e.kind === "saved" ? " here" : ""}`, title: e.kind === "saved" ? e.why : reach(e) }); t.style.left = left(i) + "%"; t.style.top = high(on[i]) + "%"; return t; }));
   const at = a.items.findIndex((e) => e.kind === "saved" && e.moment === moment), line = (from, to) => { const p = []; let was; for (let i = from; i <= to; i++) { const e = a.items[i]; if (e.kind === "tried") continue; if (was !== undefined && on[i] !== was) p.push(`${left(i)},${high(was)}`); p.push(`${left(i)},${high((was = on[i]))}`); if (e.kind === "moved" && e.into !== was) p.push(`${left(i)},${high(e.into)}`, `${left(i)},${high(was)}`); } return p.join(" "); };
-  $("path").replaceChildren(draws("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none", "aria-hidden": "true" }, draws("polyline", { class: "ahead", points: line(Math.max(0, at), n - 1) }), draws("polyline", { points: line(0, Math.max(0, at)) })));
+  $("path").replaceChildren(draws("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none", "aria-hidden": "true" }, draws("defs", {}, draws("linearGradient", { id: "heat", gradientUnits: "userSpaceOnUse", x1: 0, y1: 0, x2: 100, y2: 0 }, draws("stop", { offset: 0, "stop-color": "#ffc46b" }), draws("stop", { offset: 1, "stop-color": "#ff6d8d" }))), ...lanes.map((c) => draws("line", { x1: -3, x2: 103, y1: high(c), y2: high(c) })), draws("polyline", { class: "ahead", points: line(Math.max(0, at), n - 1) }), draws("polyline", { points: line(0, Math.max(0, at)) })));
   const m = a.moments.find((x) => x.moment === moment), tape = $("tape");
   $("head").hidden = at < 0; $("head").style.left = left(Math.max(0, at)) + "%"; $("now").textContent = m ? clock(m.at) : "";
   tape.setAttribute("aria-valuemax", a.moments.length); tape.setAttribute("aria-valuenow", moment ?? 1); tape.setAttribute("aria-valuetext", m ? `${clock(m.at)}, after ${m.why}` : "");
@@ -78,16 +78,19 @@ function map(a) {
 function draw() {
   if (!ready) return;
   const all = [...attackers.values()], inside = all.filter((a) => a.inside).length;
-  $("status").textContent = inside ? "" : "The trap is set. No one is inside.";
-  $("empty").hidden = all.length > 0; $("key").hidden = !all.length; document.querySelector("main").hidden = !all.length;
+  $("status").textContent = inside ? `The trap is set. ${count(inside, "attacker")} inside now.` : "The trap is set. No one is inside.";
+  $("empty").hidden = all.length > 0; document.querySelector("main").hidden = !all.length;
   if (!all.length) return;
   if (!attackers.has(chosen)) { chosen = all.at(-1).id; moment = all.at(-1).moments.at(-1)?.moment; follow = true; computer = place(chosen, moment); }
   $("attackers").replaceChildren(...all.reverse().map((a) => {
-    const b = el("button", { type: "button", onclick: () => pick(a.id), title: `Came at ${clock(a.at)}. ${count(a.tried, "attempt")} stopped.` }, el("b", { textContent: `Attacker ${a.id}` }), el("span", { textContent: count(a.moments.length, "moment") }));
-    if (a.inside) b.append(el("span", { className: "inside", textContent: "inside now" }));
+    const b = el("button", { type: "button", onclick: () => pick(a.id), title: `Came at ${clock(a.at)}. ${count(a.tried, "attempt")} stopped.` }, `Attacker ${a.id}`);
+    if (a.inside) b.append(el("i", { className: "dot", title: "Inside now" }));
     const li = el("li", {}, b); li.setAttribute("aria-current", a.id === chosen); return li;
   }));
   const a = attackers.get(chosen); map(a);
+  const seen = new Set(way(a)), whole = a.moments.some((m) => m.computers), farthest = ["backup", "db"].find((c) => seen.has(c));
+  $("story").textContent = !whole ? `Attacker ${a.id} got into the server` : farthest ? `Attacker ${a.id} went from the website to ${called[farthest]}` : `Attacker ${a.id} got into the website`;
+  $("sum").replaceChildren(el("span", {}, el("i", { className: "tick saved" }), `${count(a.moments.length, "moment")} saved`), el("span", {}, ...(a.tried ? [el("i", { className: "tick tried" }), `${count(a.tried, "attempt")} to get out, stopped`] : ["Nothing has tried to get out"])));
   $("steps").replaceChildren(...a.items.map((e) => {
     if (e.kind === "moved") return el("li", { className: "moved" }, el("span", { className: "t", textContent: clock(e.at) }), el("p", { textContent: moved(e) }));
     if (e.kind === "tried") return el("li", { className: "tried" }, el("span", { className: "t", textContent: clock(e.at) }), el("p", { textContent: reach(e) }));
@@ -109,7 +112,7 @@ async function preview() {
   for (const [id, on] of [["rec", !asking && !looking && !every && !live], ["every", every], ["disk", looking], ["if", asking]]) $(id).setAttribute("aria-selected", Boolean(on));
   if (live) return;
   const all = m?.computers, on = all ? ` of ${called[computer]}` : "";
-  $("act").disabled = !m; $("if").disabled = $("disk").disabled = $("every").disabled = !m; $("act").textContent = all ? "Open the company" : "Open this computer"; $("view").classList.remove("live");
+  $("act").disabled = !m; $("if").disabled = $("disk").disabled = $("every").disabled = !m; $("act").textContent = all ? "Open the company" : "Open this computer"; document.body.classList.remove("live");
   $("ask").hidden = !asking && !every; $("both").hidden = !asking && !looking && !every; $("both").classList.toggle("one", Boolean(looking || every)); $("glass").hidden = Boolean(asking || looking || every);
   $("question").textContent = every ? "One command for every saved moment at once. Where the answer changes is where it happened." : "Run this in two copies of this moment: one with no internet, one with a pretend internet.";
   if (every) { clear(); previewed = undefined; $("mode").textContent = `Ask all ${count(attackers.get(chosen).moments.length, "moment")}${on}`; $("after").textContent = ""; return answers(); }
@@ -120,7 +123,7 @@ async function preview() {
   $("after").textContent = m.moment === 1 ? "just after logging in" : `after ${m.why}`;
   if (looking) { $("mode").textContent = `The disk${on}, read from outside`; return shelf(attackers.get(chosen).disks.get(`${moment}/${computer}`)); }
   if (asking) { $("mode").textContent = all ? `What if, on ${called[computer]}` : "What if"; return compare(); }
-  $("mode").textContent = "The attacker's screen"; note("Loading the recording…");
+  $("mode").textContent = "The attacker's screen,"; note("Loading the recording…");
   try {
     const s = await ask("screen", { attacker: chosen, moment }, 15); if (previewed !== key || live) return;
     const t = glass(s, false); t.write(Uint8Array.from(atob(s.data), (c) => c.charCodeAt(0)), () => t === term && whole());
@@ -217,7 +220,7 @@ function openComputer() {
   mine.write = (b) => t.write(b); mine.clear = () => { t.reset(); note(`Going to ${called[computer]}…`); };
   mine.over = (why) => { if (live !== mine) return; live = undefined; previewed = undefined; draw(); if (why) note(`Could not open it: ${why}`, true); };
   mine.hear = (s) => {
-    if (s.opened !== undefined) { $("view").classList.add("live"); $("mode").textContent = `${m.computers ? "The live company" : "The live computer"}, back at ${clock(m.at)}`; $("act").disabled = false; $("act").textContent = "Close this copy"; preview(); note(`Rewound in ${s.opened} ms. ${m.computers ? "All three are alive: pick another on the left. " : ""}Nothing you do here changes the evidence.`); t.focus(); }
+    if (s.opened !== undefined) { document.body.classList.add("live"); $("mode").textContent = `Live, back at ${clock(m.at)}`; $("act").disabled = false; $("act").textContent = "Close this copy"; preview(); note(`Rewound in ${s.opened} ms. ${m.computers ? "All three are alive: pick another on the left. " : ""}Nothing you do here changes the evidence.`); t.focus(); }
     if (s.at) { note(`Now on ${called[s.at]}.`); t.focus(); }
     if (s.tried) note(`This copy: ${reach(s.tried)}`, true);
     if (s.failed || s.gone) mine.over(s.failed);

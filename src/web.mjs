@@ -20,8 +20,7 @@ const shown = ({ data, password, machine, point, points, hosts, ...e }) => (poin
 const wanted = (e) => ["arrived", "command", "saved", "not-saved", "tried", "moved", "left", "what-if", "disk", "asked"].includes(e.kind);
 
 function page(nonce) {
-  const font = (f, w) => `data:font/woff2;base64,${read(`${M}@fontsource/ibm-plex-${f}/files/ibm-plex-${f}-latin-${w}-normal.woff2`, "base64")}`;
-  const style = read(`${M}@xterm/xterm/css/xterm.css`, "utf8") + read("web/style.css", "utf8").replace(/url\(\/(sans|mono)-(\d+)\.woff2\)/g, (_, f, w) => `url(${font(f, w)})`);
+  const style = read(`${M}@xterm/xterm/css/xterm.css`, "utf8") + read("web/style.css", "utf8").replace(/url\(\/(sans|mono)\.woff2\)/g, (_, f) => `url(data:font/woff2;base64,${read(`web/fonts/${f}.woff2`, "base64")})`);
   const script = [`${M}@xterm/xterm/lib/xterm.js`, `${M}@xterm/addon-fit/lib/addon-fit.js`, "web/app.js"].map((p) => `<script nonce="${nonce}">${p === "web/app.js" ? `(()=>{${read(p, "utf8")}})()` : read(p, "utf8").replace(/\/\/# sourceMappingURL=.*/, "")}</script>`).join("\n");
   return read("web/index.html", "utf8").replace("<!--style-->", () => `<style>${style}</style>`).replace("<!--script-->", () => script);
 }

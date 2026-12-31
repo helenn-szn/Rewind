@@ -3,32 +3,28 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Rewind</title>
 <!--style-->
-<header>
-  <h1>Rewind</h1>
+<aside>
+  <h1><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.500 6v12L3 12zM21 6v12l-8.500-6z"/></svg>Rewind</h1>
   <nav aria-label="Attackers"><ol id="attackers"></ol></nav>
-  <p class="key" id="key" hidden><span class="k saved">Saved moment</span><span class="k way">Attacker's path</span><span class="k tried">Stopped by the guard</span></p>
+  <div class="steps"><ol id="steps" aria-label="What the attacker did"></ol><h2 id="polls-title" hidden>Asked every moment</h2><ol id="polls" class="asked"></ol><h2 id="ifs-title" hidden>What if?</h2><ol id="ifs" class="asked"></ol></div>
   <p id="status" role="status">Connecting…</p>
-  <button id="report" type="button" hidden>Download report</button>
-</header>
+</aside>
 <main hidden>
+  <header><div><h2 id="story"></h2><p id="sum"></p></div><button id="report" type="button" hidden>Download report</button><button id="act" type="button"></button></header>
   <section class="map" aria-label="Where the attacker went">
-    <div class="lanes" id="computers" role="group" aria-label="Which computer"><button type="button" data-computer="web">Website</button><button type="button" data-computer="db">Database</button><button type="button" data-computer="backup">Backup</button></div>
+    <div class="lanes" id="computers" role="group" aria-label="Which computer"><button type="button" data-computer="web"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c5 5 5 12 0 17c-5-5-5-12 0-17"/></svg><span>Website</span></button><button type="button" data-computer="db"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.500 6v12c0 1.600 3.400 2.800 7.500 2.800s7.500-1.200 7.500-2.800V6M4.500 12c0 1.600 3.400 2.800 7.500 2.800s7.500-1.200 7.500-2.800"/></svg><span>Database</span></button><button type="button" data-computer="backup"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="4.500" width="17" height="4.500" rx="1.200"/><path d="M5 9v9a1.500 1.500 0 0 0 1.500 1.500h11A1.500 1.500 0 0 0 19 18V9M10 13h4"/></svg><span>Backup</span></button></div>
     <div class="tape" id="tape" role="slider" tabindex="0" aria-label="Moments in this attack" aria-valuemin="1"><div class="track" id="track"><div id="path"></div><div id="ticks"></div><div class="head" id="head"><span id="now"></span></div></div></div>
   </section>
-  <div class="bench">
-    <div class="steps"><ol id="steps" aria-label="What the attacker did"></ol><h2 id="polls-title" hidden>Asked every moment</h2><ol id="polls"></ol><h2 id="ifs-title" hidden>What if?</h2><ol id="ifs"></ol></div>
-    <article class="view" id="view">
-      <div class="bar"><div class="tabs" role="tablist"><button id="rec" type="button" role="tab">Recording</button><button id="every" type="button" role="tab">Ask every moment</button><button id="disk" type="button" role="tab">Check the disk</button><button id="if" type="button" role="tab">What if?</button></div><button id="act" type="button"></button></div>
-      <p class="line"><b id="mode"></b> <span id="after"></span></p>
-      <form class="ask" id="ask" hidden>
-        <label for="command" id="question"></label>
-        <div><textarea id="command" rows="1" spellcheck="false" maxlength="4000"></textarea><button id="run"></button></div>
-      </form>
-      <div class="glass" id="glass"></div>
-      <div class="both" id="both" hidden></div>
-      <p class="note" id="note"></p>
-    </article>
-  </div>
+  <article class="view" id="view">
+    <div class="bar"><div class="tabs" role="tablist"><button id="rec" type="button" role="tab">Recording</button><button id="every" type="button" role="tab">Ask every moment</button><button id="disk" type="button" role="tab">Check the disk</button><button id="if" type="button" role="tab">What if?</button></div><p class="line"><b id="mode"></b> <span id="after"></span></p></div>
+    <form class="ask" id="ask" hidden>
+      <label for="command" id="question"></label>
+      <div><textarea id="command" rows="1" spellcheck="false" maxlength="4000"></textarea><button id="run"></button></div>
+    </form>
+    <div class="glass" id="glass"></div>
+    <div class="both" id="both" hidden></div>
+    <p class="note" id="note"></p>
+  </article>
 </main>
 <section class="empty" id="empty" hidden>
   <h2>No one has broken in yet</h2>
