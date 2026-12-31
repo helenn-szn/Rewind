@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // rewind up [company] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company | clean [--saves]
 import { readFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { hostname, release } from "node:os";
 import { Cluster } from "./cluster.mjs";
 import { Record } from "./record.mjs";
@@ -11,7 +12,10 @@ import { Company, tryCompany } from "./company.mjs";
 const directory = process.env.REWIND_DATA ?? "data", [what, ...rest] = process.argv.slice(2);
 const record = new Record(directory);
 
+/** Whether a trap runs here already. This is asked first, because setting a trap clears away the machines of the last. */
+const taken = (port) => new Promise((ok, no) => { const s = createServer(); s.once("error", (e) => (e.code === "EADDRINUSE" ? ok(true) : no(e))); s.listen(port, "127.0.0.1", () => s.close(() => ok(false))); });
 async function up() {
+  for (const p of [Number(process.env.REWIND_PORT ?? 2222), Number(process.env.REWIND_SCREEN ?? 7700)]) if (p && (await taken(p))) throw new Error(`A trap is already running here (port ${p} is taken). Stop it with Ctrl+C in its own window, or, if that window is gone, with:\n\n  pkill -INT -f '[r]ewind.mjs up'\n\nThen wait a few seconds and set the trap again.`);
   const cluster = await Cluster.open();
   for (const l of await cluster.clean()) console.log(`left over: ${l}`);
   const whole = rest[0] === "company", made = whole ? { company: await Company.start(cluster, console.log) } : (console.log("Preparing the fake server..."), { start: await cluster.start() });
@@ -24,7 +28,7 @@ See the screen, from your laptop:  ssh -N -o ServerAliveInterval=10 -o ExitOnFor
                    and then open:  ${screen.link}
 The link carries the key: keep it to yourself. Stop the trap with Ctrl+C.
 `);
-  await new Promise((r) => process.once("SIGINT", r));
+  await new Promise((r) => { process.once("SIGINT", r); process.once("SIGTERM", r); });
   console.log("\nClosing the trap; the saves stay."); await screen.close(); await door.close(); await cluster.clean(); await cluster.close(); process.exit(0);
 }
 function list() {
