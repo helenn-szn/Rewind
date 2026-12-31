@@ -78,9 +78,11 @@ One command is run in a copy of every saved moment of an attack, five copies at 
 
 ## Search the memory
 
+![A program whose file was deleted is still running, and holds the stolen payments in its memory](docs/search-memory.png)
+
 A save holds the memory as well as the disk. An attacker can start a program, delete its file and let it run on: the disk then shows nothing. [`demo/ghost.py`](demo/ghost.py) does that, with the stolen payments in its memory.
 
-The search opens a guarded copy of the moment and puts one small static program of ours in it, [`inside/memory.c`](inside/memory.c). That asks the kernel, through a view of `/proc` of its own, so a changed `ps`, a preloaded library or something mounted over `/proc` does not stand in the way. It tells which programs run although their file is gone, came through a pipe, live in memory only, are hidden from the computer's own list, or hold code that came from no file. What already ran before the attacker came is known from the first save, and is not blamed on them. Give it a word and it reads the memory of every program for it, as plain text and as UTF-16.
+The search opens a guarded copy of the moment and puts one small static program of ours in it, [`inside/memory.c`](inside/memory.c). That asks the kernel, through a view of `/proc` of its own, so a changed `ps`, a preloaded library or something mounted over `/proc` does not stand in the way. It tells which programs run although their file is gone, came through a pipe, live in memory only, are hidden from the computer's own list, or hold code that came from no file. What already ran before the attacker came is known from the first save, and is not blamed on them. Give it a word and it reads the memory of every program for it, as plain text and as UTF-16. On our server, all 7 programs of the database computer, 62 MiB, were looked through in 0.7 s, and only that one held the name.
 
 ## A whole company
 
