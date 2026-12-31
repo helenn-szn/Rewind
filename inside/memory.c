@@ -8,12 +8,14 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <sched.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 enum { CHUNK = 1 << 20, WORD = 256, SHOWN = 6, BEFORE = 96, AFTER = 288, HEAD = 1200, FILES = 20 };
@@ -115,7 +117,30 @@ static int one(const char *pid, int first, const struct word *words, int kinds) 
   return 1;
 }
 
+/* virtax's init keeps the programs of a machine in a pid and a mount namespace of their own, and its guest services
+ * outside. Run as one of those, go in first: process numbers, paths and what is mounted are then those the machine has,
+ * while this program's file stays where nothing inside can reach it. The namespace is that of the first process that is
+ * number 1 one level down: init made it before anything of the machine ran. Run inside already, there is none. */
+static void go_in(void) {
+  DIR *d = opendir("/proc"); int world = 0;
+  for (struct dirent *x; d && (x = readdir(d)); ) {
+    char p[300], b[4096], *l; int out, in, more; if (!isdigit((unsigned char)*x->d_name)) continue;
+    snprintf(p, sizeof p, "/proc/%s/status", x->d_name); ssize_t n = whole(AT_FDCWD, p, b, sizeof b - 1); if (n <= 0) continue;
+    b[n] = 0; if (!(l = strstr(b, "\nNSpid:"))) continue;
+    if (strchr(l + 1, '\n')) *strchr(l + 1, '\n') = 0;
+    if (sscanf(l + 7, "%d %d %d", &out, &in, &more) == 2 && in == 1 && (!world || out < world)) world = out;
+  }
+  if (d) closedir(d);
+  if (!world) return;
+  char p[64]; snprintf(p, sizeof p, "/proc/%d/ns/pid", world); int pid = open(p, O_RDONLY | O_CLOEXEC); snprintf(p, sizeof p, "/proc/%d/ns/mnt", world); int mnt = open(p, O_RDONLY | O_CLOEXEC);
+  if (pid < 0 || mnt < 0 || setns(pid, CLONE_NEWPID) || setns(mnt, CLONE_NEWNS)) { fprintf(stderr, "the machine's own namespaces cannot be entered: %s\n", strerror(errno)); exit(1); }
+  close(pid); close(mnt); pid_t c = fork(); int how;
+  if (c < 0) { fprintf(stderr, "%s\n", strerror(errno)); exit(1); }
+  if (c) { while (waitpid(c, &how, 0) < 0 && errno == EINTR) ; exit(WIFEXITED(how) ? WEXITSTATUS(how) : 1); }
+}
+
 int main(void) {
+  go_in();
   static char line[2 * WORD + 2]; struct word words[2] = {{{0}, 0}, {{0}, 0}}; int kinds = 0, first = 1; own = getpid();
   for (int i = 0; i < 256; i++) low[i] = i < 128 ? tolower(i) : i;
   if (fgets(line, sizeof line, stdin)) {

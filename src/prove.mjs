@@ -134,6 +134,7 @@ export async function prove({ cluster, directory, copies = 5, saves = 100, say =
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const file = join(directory, "proof.md");
   writeFileSync(file, `| | | |\n| --- | --- | --- |\n${rows.map((x) => `| ${x.ok ? "PASS" : "FAIL"} | ${cell(x.what)} | ${cell(x.detail)} |`).join("\n")}\n`);
+  if (bad) say(`\nWhat did not pass:\n${rows.filter((x) => !x.ok).map((x) => `  ${x.what}${x.detail ? `: ${x.detail}` : ""}`).join("\n")}`);
   say(`\n${rows.length - bad} of ${rows.length} passed. Kept in ${file}`);
   return { rows, bad };
 }

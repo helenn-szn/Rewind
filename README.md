@@ -88,7 +88,7 @@ The search opens a guarded copy of the moment and puts one small static program 
 
 ### As a part of virtax
 
-`./rewind service` makes these tools a guest service of virtax itself ([`service/main.go`](service/main.go), [`src/service.mjs`](src/service.mjs)). virtax then puts the program into a copy from outside and starts it beside the machine's init, and Rewind asks it over virtax's own channel. Nothing is written into the attacker's file system and no command is run in their machine. It is given to the copy only, never to the machine an attacker is in, so there is nothing for them to notice.
+`./rewind service` makes these tools a guest service of virtax itself ([`service/main.go`](service/main.go), [`src/service.mjs`](src/service.mjs)). virtax then puts the program into a copy from outside and starts it beside the machine's init, and Rewind asks it over virtax's own channel. Nothing is written into the attacker's file system and no command is run in their machine. It is given to the copy only, never to the machine an attacker is in, so there is nothing for them to notice. virtax keeps a machine's programs in a pid and a mount namespace of their own, and its services outside: the tool goes in to look, so it sees what the machine sees, while its file stays where nothing inside can reach it.
 
 The command builds a small image, gives it out from this server for as long as virtax fetches it, adds one entry to the settings of the control node and the worker, and tries it on a real copy. If any step fails, the settings are put back as they were. `./rewind service remove` takes it back. Without it, Rewind puts the same tools in the copy as files.
 

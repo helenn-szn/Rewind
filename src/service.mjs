@@ -95,7 +95,7 @@ export async function call(cluster, machine, method, input = "", patience = 1000
  *  there and removed with the copy. Gives what it wrote, and `by`, which of the two it was. */
 export async function tool(cluster, machine, name, input = "") {
   cluster.serviced ??= cluster.client.guestService.list().then((all) => all.some((s) => s.name === NAME), () => false);
-  if (await cluster.serviced) try { return { ...(await call(cluster, machine, { memory: "Memory", settle: "Settle" }[name], input)), by: "service" }; } catch { cluster.serviced = Promise.resolve(false); /* the other way is always there */ }
+  if (await cluster.serviced) try { const r = await call(cluster, machine, { memory: "Memory", settle: "Settle" }[name], input); if (r.code !== { memory: 0, settle: 42 }[name]) throw new Error(r.err); return { ...r, by: "service" }; } catch { cluster.serviced = Promise.resolve(false); /* the other way is always there */ }
   const path = `/run/.${randomBytes(9).toString("hex")}`; await cluster.client.machine.fs.write(machine, path, new Uint8Array(inside(name)), { mode: 0o700, user: "root" });
   return { ...(await cluster.run(machine, [path], { ...(input ? { input } : {}), timeout: 120 })), by: "file" };
 }

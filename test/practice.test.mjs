@@ -163,6 +163,15 @@ test("a tool runs in virtax's guest service where there is one, and as a file wh
   const c = made([{ name: "rewind" }], () => {}); c.client.machine.addService = async () => { throw new Error("no"); }; assert.equal((await tool(c, {}, "memory", "61\n")).by, "file"); assert.equal((await tool(c, {}, "memory", "61\n")).by, "file");
 });
 
+test("run from outside the machine's own namespaces, the memory tool goes in and tells what is seen there", async (t) => {
+  if (process.arch !== "x64" || process.getuid?.() !== 0 || spawnSync("unshare", ["--pid", "--mount", "--fork", "--mount-proc", "true"]).status !== 0) return t.skip("needs root");
+  const world = spawn("unshare", ["--pid", "--mount", "--fork", "--mount-proc", "bash", "-c", "mount -t tmpfs t /tmp; cd /tmp; echo guest-word-77 > w; tail -f w & A=$!; sleep 0.4; rm w; mkdir e; sleep 9 & mount --bind e /proc/$!; echo $A $!; wait $A"], { stdio: ["ignore", "pipe", "ignore"], detached: true });
+  try {
+    const [held, hid] = String(await new Promise((r) => world.stdout.once("data", r))).trim().split(" ").map(Number), r = spawnSync(new URL("../inside/memory", import.meta.url).pathname, { input: "\n", maxBuffer: 1 << 28 }), all = JSON.parse(r.stdout).programs, hex = (s) => Buffer.from(s, "hex").toString();
+    assert.equal(all.find((p) => p.pid === 1) && hex(all.find((p) => p.pid === 1).args).startsWith("bash"), true); const p = all.find((x) => x.pid === held); assert.match(hex(p.args), /^tail/); assert.equal(hex(p.open[0].path), "/tmp/w (deleted)"); assert.equal(hex(p.open[0].text), "guest-word-77\n"); assert.equal(all.find((x) => x.pid === hid).hidden, true);
+  } finally { try { process.kill(-world.pid, "SIGKILL"); } catch { /* it has ended */ } }
+});
+
 test("a company is saved whole while held still, copied whole, and leaves nothing", { timeout: 60000 }, async () => {
   const { Company, ROLES } = await import("../src/company.mjs"), pretend = await control({ exec: () => ({ output: "", code: 0 }) }), cluster = await Cluster.open(), { client } = cluster, hosts = []; let n = 0;
   cluster.run = async (m, c, o) => { if (c[0] === "sh" && c[2] === "cat > /etc/hosts") hosts.push(o.input); return { code: 0, err: "", out: c[3] === "ask" ? JSON.stringify({ have: (n += 60), sent: n, acked: n, links: 1, broken: "" }) : "" }; };
