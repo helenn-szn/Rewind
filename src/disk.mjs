@@ -12,7 +12,7 @@ const json = (r, who) => { try { return JSON.parse(r.out); } catch { throw new E
 export async function compare({ cluster, clean, disks, watch = () => {} }) {
   const { client } = cluster, run = randomBytes(6).toString("hex"), at = [`/run/rewind-${run}/first`, `/run/rewind-${run}/second`];
   for (const [i, saved] of disks.entries()) {
-    const disk = await client.disk.copy(saved, {}, { wait: true }); watch("disk", disk.id);
+    const disk = await client.disk.copy(saved, { labels: { app: "rewind", role: "inspected" } }, { wait: true }); watch("disk", disk.id);
     try { await client.machine.addDevice(clean, client.machine.device.block({ name: `saved-${run}-${i}`, disk, mountAt: at[i] })); }
     catch (e) { await client.disk.remove(disk).catch(() => {}); throw e; }
   }

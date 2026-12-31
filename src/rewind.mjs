@@ -61,6 +61,7 @@ async function fresh() {
   const c = await Cluster.open(); console.log(`Before: ${(await c.room()).words}.`);
   for (const l of await c.clean({ attacks: true, patience: 180000, say: console.log })) console.log(`Left over: ${l}`);
   const to = record.aside(); if (to) console.log(`What was written down is kept in ${to}`);
+  const loose = (await c.client.disk.list({ unused: true }).catch(() => [])).filter((d) => !d.frozen); if (loose.length) console.log(`${loose.length} disks belong to no machine, and are not marked as ours, so they are left.`);
   await new Promise((r) => setTimeout(r, 5000)); console.log(`After:  ${(await c.room()).words}. The next attacker is attacker 1.`); await c.close();
 }
 async function clean() { const c = await Cluster.open(); const left = await c.clean({ saves: rest.includes("--saves") }); console.log(left.length ? left.join("\n") : "Clean."); await c.close(); }

@@ -58,7 +58,7 @@ export async function prove({ cluster, directory, copies = 5, saves = 100, say =
     const again = await copy(moment), [m, d, o] = [await inside(again, "ask"), await sh(again, LOOK), await inside(first, "ask")];
     check("the save itself did not change, nor did the machine it came from", m.note === "as saved" && d === "customers" && o.note === "as saved");
     await drop(again);
-    const own = { cluster, watch: (kind, id) => ours[kind].add(id) }, early = await client.disk.copy(moment.disks.boot, {}, { wait: true }); ours.disk.add(early.id);
+    const own = { cluster, watch: (kind, id) => ours[kind].add(id) }, early = await client.disk.copy(moment.disks.boot, { labels: { app: "rewind", role: "prove" } }, { wait: true }); ours.disk.add(early.id);
     try {
       await sh(first, "echo later > /root/after-the-save; sync"); const later = await save(first), clean = await copy(moment);
       const same = await differ({ ...own, clean: clean.machine, disks: [early, moment.disks.boot] }), moved = await differ({ ...own, clean: clean.machine, disks: [moment.disks.boot, later.disks.boot] });
