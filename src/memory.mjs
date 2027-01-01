@@ -2,7 +2,7 @@
 // it. It finds what is on no disk: a program whose file was deleted, one that never had a file, stolen data kept in memory.
 import { existsSync } from "node:fs";
 import { startOf } from "./company.mjs";
-import { checkKernel } from "./kernel.mjs";
+import { checkKernel, checkPrograms } from "./kernel.mjs";
 import { tool } from "./service.mjs";
 const TOOL = new URL("../inside/memory", import.meta.url), MOST = 40;
 const words = (x, most) => String(x ?? "").slice(0, most), bytes = (hex) => Buffer.from(String(hex ?? ""), "hex"), number = (x) => Number(x) || 0;
@@ -31,7 +31,9 @@ async function ask({ cluster, point, labels, word = "", watch, from }) {
   try {
     watch("machine", c.machine.id); for (const d of (await cluster.client.machine.get(c.machine)).devices ?? []) d.kind === "net" ? watch("network", d.network) : watch("disk", d.disk);
     const [r, kernel] = await Promise.all([tool(cluster, c.machine, "memory", Buffer.from(word).toString("hex") + "\n"), from && checkKernel({ cluster, copy: c, from, labels, watch })]);
-    try { const d = JSON.parse(r.out); if (!Array.isArray(d.programs)) throw 0; return { ...d, by: r.by, kernel }; } catch { throw new Error(`the copy gave no usable answer: ${words((r.err || r.out).trim().split("\n").at(-1), 200)}`); }
+    let d; try { d = JSON.parse(r.out); if (!Array.isArray(d.programs)) throw 0; } catch { throw new Error(`the copy gave no usable answer: ${words((r.err || r.out).trim().split("\n").at(-1), 200)}`); }
+    const again = async () => JSON.parse((await tool(cluster, c.machine, "memory", "\n")).out).programs;
+    return { ...d, by: r.by, kernel, ...(from ? { outside: await checkPrograms({ cluster, copy: c, from, all: d.programs, again }) } : {}) };
   } finally { await cluster.remove(c.machine, c.guard).catch(() => {}); }
 }
 
@@ -47,7 +49,7 @@ export async function search({ cluster, from, to, word = "", labels = {}, watch 
       found: number(p.found), holds: [...new Set((p.holds ?? []).slice(0, 6).map((h) => words(around(bytes(h.bytes), number(h.before), h.wide ? 2 * size : size, h.wide), 400)))] };
   });
   const told = all.filter((p) => p.since || p.found || p.why.length), rank = (p) => (p.found ? 0 : 4) + (p.why.length ? 0 : 2) + (p.since ? 0 : 1); told.sort((a, b) => rank(a) - rank(b) || a.pid - b.pid);
-  return { word, count: all.length, looked: number(now.looked), private: now.private === true, by: now.by, ...(now.kernel ? { kernel: now.kernel } : {}), programs: told.slice(0, MOST), more: Math.max(0, told.length - MOST), ms: Math.round(performance.now() - began) };
+  return { word, count: all.length, looked: number(now.looked), private: now.private === true, by: now.by, ...(now.kernel ? { kernel: now.kernel } : {}), ...(now.outside ? { outside: now.outside } : {}), programs: told.slice(0, MOST), more: Math.max(0, told.length - MOST), ms: Math.round(performance.now() - began) };
 }
 
 export async function searchMemory({ cluster, record, attacker, moment, computer, command: word = "" }) {

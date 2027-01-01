@@ -185,6 +185,17 @@ test("a changed kernel is told from an unchanged one, by the bytes read from out
   assert.match((await look({ no: true })).unread, /no such card/); assert.match((await look({ bytes: Buffer.alloc(3) })).unread, /not all/); assert.equal(await checkKernel({ cluster: { guarded: false }, copy: {}, from }), undefined);
 });
 
+test("a program that the kernel does not tell of is found in the bare memory, and one that has just begun or ended is not taken for it", async () => {
+  const { learn, unlisted } = await import("../src/shape.mjs"), hex = (s) => Buffer.from(s).toString("hex"), cluster = { held: async (_m, f) => f() }, copy = { machine: {}, guard: {} }, seen = (pid, args, more = {}) => ({ pid, world: pid + 100, args: hex(args), exe: hex("/x"), name: hex("x"), gone: false, ...more });
+  const init = seen(0, "init"), web = seen(7, "web\0on"), ghost = seen(9, "ghost\0now", { gone: true }), brief = seen(11, "brief"); let asked = 0;
+  const look = (rounds, told) => { let n = 0; asked = 0; return unlisted({ cluster, copy, shape: ["1"], all: told, again: async () => (asked++, told), read: async (_c, w) => { assert.deepEqual(w, ["list", "1"]); return JSON.stringify({ programs: rounds[Math.min(n++, rounds.length - 1)], looked: 5 }); } }); };
+  const good = await look([[init, web]], [{ pid: 7 }]); assert.deepEqual([good.count, good.hidden, asked], [1, [], 0]);
+  const bad = await look([[init, web, ghost, brief], [init, web, ghost]], [{ pid: 7 }]); assert.deepEqual([bad.hidden, asked], [[{ pid: 9, command: "ghost now", file: "/x", gone: true }], 1]);
+  const said = "  0f000000-0f000fff : Kernel code\nffffffff84800000 T _text\nffffffff84900000 D init_task\nffffffff84a00000 D page_offset_base\n"; let told;
+  assert.deepEqual(await learn(cluster, copy, said, [{ pid: 7, gone: true, exe: hex("/x (deleted)"), args: hex("web") }], async (_c, w, t) => { told = [w, t]; return "1 2 3\n"; }), ["1", "2", "3"]);
+  assert.deepEqual(told, [["learn", "0f000000", "ffffffff84800000", "ffffffff84900000", "ffffffff84a00000"], `7 1 ${hex("/x")} ${hex("web")}\n`]); await assert.rejects(learn(cluster, copy, "nothing", []), /does not tell/);
+});
+
 test("an attack is compared with the very save it began from, and an older one is not called tampered with", async () => {
   const { startOf } = await import("../src/company.mjs"), pretend = await control({ exec: () => ({ output: "", code: 0 }) }), cluster = await Cluster.open(), start = await cluster.start(), record = new Record(mkdtempSync(join(tmpdir(), "rt-")));
   const m = (await cluster.copy(start, "attacker")).machine, other = await cluster.save(m, { attacker: "x", moment: "1" }); record.add({ kind: "arrived", attacker: 1, began: { one: other.id } }); record.add({ kind: "arrived", attacker: 2 });

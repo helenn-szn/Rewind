@@ -6,7 +6,9 @@ import { checkpoints } from "./guard.mjs";
 import { sleep } from "./cluster.mjs";
 import { compare, look } from "./disk.mjs";
 import { search } from "./memory.mjs";
-import { checkKernel } from "./kernel.mjs";
+import { checkKernel, checkPrograms, shapeOf } from "./kernel.mjs";
+import { tool } from "./service.mjs";
+import { blind } from "./shape.mjs";
 const PROGRAM = readFileSync(new URL("../inside/prove.py", import.meta.url), "utf8");
 /** Nothing here may wait for ever: what takes far too long is told by name, and the proof goes on to clear up. */
 const within = (work, what, seconds = 90) => { let late; return Promise.race([work, new Promise((_, no) => { late = setTimeout(() => no(new Error(`${what} did not end in ${seconds} s`)), seconds * 1000); })]).finally(() => clearTimeout(late)); };
@@ -133,6 +135,14 @@ export async function prove({ cluster, directory, copies = 5, saves = 100, say =
       say("\n7. An attacker who changes the kernel, compared from this server");
       const bad = await copy(start), look = (c) => checkKernel({ cluster, copy: c, from: start, watch: (kind, id) => ours[kind].add(id) }), size = (k) => (k.unread ? k.unread : `${Math.round(k.bytes / 1e6)} MB compared in ${k.ms} ms`);
       const clean = await look(bad); check("an untouched copy has the kernel of the first save, to the last byte", clean.same, size(clean));
+      const ask = async (c) => JSON.parse((await tool(cluster, c.machine, "memory", "\n")).out).programs, bare = async (c) => checkPrograms({ cluster, copy: c, from: start, all: await ask(c), again: () => ask(c) });
+      const open = await within(bare(bad), "reading its bare memory", 120); check("its bare memory, read from here, shows the programs its kernel tells of, and no other", !open.unread && open.count > 0 && !open.hidden.length, open.unread ?? `${open.count} programs, in ${Math.round(open.looked / 1048576)} MiB and ${open.ms} ms${open.hidden.length ? `, and not told: ${open.hidden.map((p) => p.command).join(", ")}` : ""}`);
+      if (!open.unread) {
+        const quiet = await copy(start); const pid = await sh(quiet, "cp /usr/bin/sleep /tmp/.kept; setsid /tmp/.kept 98765 </dev/null >/dev/null 2>&1 & echo $!; sleep .5; rm /tmp/.kept");
+        await blind(cluster, quiet, await shapeOf(start), pid); const told = (await ask(quiet)).some((p) => String(p.pid) === pid), core = await look(quiet), found = await within(bare(quiet), "finding what its kernel hides", 120); await drop(quiet);
+        check("a kernel made to forget a program, with its code left as it was, no longer tells of it", !told && core.same === true, core.unread ?? `process ${pid}, and the kernel's code is the same`);
+        check("the program is found all the same, in the bare memory", found.hidden?.length === 1 && found.hidden[0].command.includes("98765") && found.hidden[0].gone, found.unread ?? (found.hidden.map((p) => `${p.command}${p.gone ? ", its file deleted" : ""}`).join("; ") || "not found"));
+      }
       const shut = await cluster.run(bad.machine, ["python3", "-c", DOORS]); check("root can load no kernel module, start no other kernel, and undo neither", shut.out.trim() === "shut shut shut shut", (shut.out || shut.err).trim().split("\n").at(-1));
       const hook = await cluster.run(bad.machine, ["sh", "-c", HOOK]), hooked = await save(bad); await drop(bad); const again = await copy(hooked), seen = await look(again); await drop(again);
       check("one that hooked a function of its kernel is found out, from its save, and the function named", hook.code === 0 && seen.same === false && seen.names.includes("vfs_read"), seen.unread ?? (hook.code ? hook.err.trim() : `${seen.count} places: ${seen.names.slice(0, 4).join(", ")}...`));

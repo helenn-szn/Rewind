@@ -205,6 +205,12 @@ function core(k) {
   if (k.same) return [el("p", { className: "core good", textContent: `The kernel is unchanged. All ${Math.round(k.bytes / 1e6)} MB of its code were compared from the server, without asking this computer.` })];
   return [el("div", { className: "hot" }, el("h4", { textContent: "The kernel of this computer was changed" }), el("p", { textContent: `Do not trust what this computer says about itself. ${k.module ? "A kernel module was loaded. " : ""}${k.count ? `${count(k.count, "place")} in its code ${k.count === 1 ? "is" : "are"} not as before, in: ${k.names.join(", ")}.` : ""}` }))];
 }
+/** What runs in the bare memory, read from the server, beside what the computer's own kernel tells. */
+function bare(o) {
+  if (!o) return []; if (o.unread) return [el("p", { className: "core", textContent: `The bare memory could not be compared: ${o.unread}` })];
+  if (!o.hidden.length) return [el("p", { className: "core good", textContent: `Nothing is hidden by the kernel. The bare memory, read from the server, shows the same ${count(o.count, "program")} that it tells of.` })];
+  return [el("div", { className: "hot program" }, el("h4", { textContent: `${count(o.hidden.length, "program runs", "programs run")} here that the kernel does not tell of` }), el("p", { textContent: "Found in the bare memory, read from the server. This computer says there is no such program." }), ...o.hidden.map((p) => el("pre", { textContent: `${p.command}${p.gone ? "\nIts file was deleted" : ""}` })))];
+}
 // What our own program read in the memory of a copy.
 const oddly = { "memory-only": "Lives in memory only: it was never a file on the disk", "file-gone": "Still running, but its file was deleted", "script-gone": "Still running, but its file was deleted", piped: "Was given its program through a pipe, not from a file", hidden: "Hidden from the computer's own list of programs", code: "Holds code that came from no file" };
 let recalling;
@@ -215,7 +221,7 @@ function recall(d) {
   const one = (p) => el("div", { className: p.why.length || p.found && p.since ? "hot program" : "program" }, el("h4", { textContent: p.command }), ...[...new Set(p.why.map((w) => oddly[w]))].map((w) => el("p", { textContent: w })), ...(p.unread ? [el("p", { textContent: "Its memory could not be read" })] : []),
     ...p.holds.map((h) => el("pre", { textContent: h })), ...p.open.map((o) => el("div", { className: "file" }, el("code", { textContent: `Holds open a deleted file: ${o.path}  ${count(o.size, "byte")}` }), ...(o.text ? [el("pre", { textContent: o.text })] : []))), el("p", { className: "soft", textContent: `Process ${p.pid}. ${p.since ? "Started after the attacker got in." : "Was running before the attacker got in."}${p.found > p.holds.length ? ` Found ${p.found} times.` : ""}` }));
   const group = (title, all) => (all.length ? [el("h3", { textContent: title }), ...all.map(one)] : []);
-  $("both").replaceChildren(el("section", {}, ...core(d.kernel), ...(d.word ? holding.length ? group(`${count(holding.length, "program holds", "programs hold")} “${d.word}”`, holding) : [el("h3", { textContent: `No program holds “${d.word}”` })] : []), ...group("Running, and odd", odd), ...group("Also started since the attacker got in", rest), ...(!d.word && !d.programs.length ? [el("h3", { textContent: "Nothing new is running" })] : [])));
+  $("both").replaceChildren(el("section", {}, ...core(d.kernel), ...bare(d.outside), ...(d.word ? holding.length ? group(`${count(holding.length, "program holds", "programs hold")} “${d.word}”`, holding) : [el("h3", { textContent: `No program holds “${d.word}”` })] : []), ...group("Running, and odd", odd), ...group("Also started since the attacker got in", rest), ...(!d.word && !d.programs.length ? [el("h3", { textContent: "Nothing new is running" })] : [])));
   note(`${d.more ? `${d.more} more programs are not listed. ` : ""}${count(d.count, "program")}${d.word ? ` and ${Math.max(1, Math.round(d.looked / 1048576))} MiB` : ""} looked through in ${(d.ms / 1000).toFixed(1)} s, ${d.by === "service" ? "by our guest service, which virtax put in the copy" : "by asking the kernel and none of the attacker's tools"}.`);
 }
 async function remember() {

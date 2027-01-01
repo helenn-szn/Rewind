@@ -13,3 +13,5 @@ gcc -Os -Wall -static -nostdlib -ffreestanding -fno-stack-protector -o ../inside
 gcc -O2 -Wall -Wno-misleading-indentation -static -o ../inside/memory ../inside/memory.c
 # The one that reads a machine's memory from this server: see outside.c.
 gcc -O2 -Wall -Wno-misleading-indentation -o outside outside.c
+# The one that finds the programs in that memory by their shape: see programs.c.
+gcc -O2 -Wall -Wno-misleading-indentation -o programs programs.c

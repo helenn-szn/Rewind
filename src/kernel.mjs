@@ -2,6 +2,8 @@
 // Every copy goes on from the same running kernel, so its code must be the same as in the first save, and both are read
 // from this server, out of the memory virtax holds for the machines.
 import { spawn } from "node:child_process";
+import { tool } from "./service.mjs";
+import { learn, unlisted } from "./shape.mjs";
 import { fileURLToPath } from "node:url";
 const PROGRAM = fileURLToPath(new URL("../guard/outside", import.meta.url));
 
@@ -16,7 +18,7 @@ export function outside({ guard }, stretches) {
 }
 /** Where the kernel's code and fixed data lie, as a machine no attacker has been in tells it. */
 export async function layout(cluster, machine) {
-  const r = await cluster.run(machine, ["cat", "/proc/iomem", "/proc/kallsyms"], { timeout: 60 }); return places(r.out);
+  const r = await cluster.run(machine, ["cat", "/proc/iomem", "/proc/kallsyms"], { timeout: 60 }); return { ...places(r.out), said: r.out };
 }
 export function places(said) {
   const stretch = (n) => { const m = new RegExp(`^\\s*([0-9a-f]+)-([0-9a-f]+) : Kernel ${n}$`, "m").exec(said); return m && [parseInt(m[1], 16), parseInt(m[2], 16) - parseInt(m[1], 16) + 1]; };
@@ -53,9 +55,18 @@ export async function checkKernel({ cluster, copy, from, labels, watch = () => {
   try {
     if (!before.has(from.id)) before.set(from.id, (async () => {
       const c = await cluster.copy(from, "kernel", labels); watch("machine", c.machine.id); for (const d of (await cluster.client.machine.get(c.machine)).devices ?? []) d.kind === "net" ? watch("network", d.network) : watch("disk", d.disk);
-      try { const l = await layout(cluster, c.machine); return { l, first: await read(c, l.stretches) }; } finally { await cluster.remove(c.machine, c.guard).catch(() => {}); }
+      try { const { said, ...l } = await layout(cluster, c.machine), first = await read(c, l.stretches); let shape, unlearned;
+        try { shape = await learn(cluster, c, said, JSON.parse((await tool(cluster, c.machine, "memory", "\n")).out).programs); } catch (e) { unlearned = e.message; }
+        return { l, first, shape, unlearned }; } finally { await cluster.remove(c.machine, c.guard).catch(() => {}); }
     })().catch((e) => { before.delete(from.id); throw e; }));
     const { l, first } = await before.get(from.id), began = performance.now(), now = await read(copy, l.stretches); if (now.length !== first.length) throw new Error("not all of it could be read");
     const c = changes(l, first, now); return { same: !c.count && !c.module, bytes: now.length, count: c.count, names: c.names.slice(0, 12), module: c.module, ms: Math.round(performance.now() - began) };
   } catch (e) { return { unread: String(e.message).slice(0, 300) }; }
+}
+/** The shape of a running program in the memory of copies of this first save, once a kernel of it has been looked at. */
+export async function shapeOf(from) { const b = await before.get(from.id); if (!b?.shape) throw new Error(b?.unlearned ?? "its kernel could not be read"); return b.shape; }
+/** Programs that run in a copy and are not told by its own kernel. Gives { count, hidden, looked, ms }, or { unread }. */
+export async function checkPrograms({ cluster, copy, from, all, again }) {
+  if (!cluster.guarded) return undefined;
+  try { return await unlisted({ cluster, copy, shape: await shapeOf(from), all, again }); } catch (e) { return { unread: String(e.message).slice(0, 300) }; }
 }
