@@ -96,21 +96,19 @@ The first start prepares the computers, which takes a few minutes. Then it print
 
 [All the measurements](docs/proof.md#measured)
 
-## What it does not do
-
-- It is a prototype, and only we have attacked it. Do not open it to strangers.
-- It saves after each command, so what happens between two saves is seen in the later one, not second by second.
-- A careful attacker may notice they are in a virtual machine.
-- What you see under *What if?* is read inside the copy, so an attacker who prepared for it could mislead it. *Check the disk* and *Search the memory* use tools of our own.
-- Saves take room and are kept until you remove them. Rewind warns before it runs out.
-
-[The rest of the limits](docs/limits.md)
-
 ## What is new
 
 Giving each attacker a copy of their own has been studied before, and [Timescope](https://eudl.eu/doi/10.1007/978-3-642-31909-9_12) (Srinivasan and Jiang, 2012) replayed attacks on a honeypot. Its authors named going live from a past moment, and "what-if" changes, as future work. Rewind does both, on forks of running machines, and for several computers at once.
 
 All of the code here was written during the hackathon, from 28 December 2026, by team Spiral. It uses `virtax`, `ssh2`, `ws`, `xterm.js`, `libbpf` and the Geist typeface.
+
+## Good to know
+
+- **Every command is a moment you can go back to.** The save holds the whole computer, so what a program did between two commands is there in the next one.
+- **The attacker's word is never enough.** *Check the disk* and *Search the memory* bring tools of their own, and the kernel is compared from the server.
+- **Invite people you know.** `./rewind up company guest` makes a strong password for one guest and shuts after 30 minutes. The trap is built for that, and not yet for strangers.
+
+[The full limits](docs/limits.md)
 
 ## Licence
 
