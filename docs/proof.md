@@ -55,7 +55,7 @@ On our boxd machine, 31 December 2026: **30 of 30 passed**, with the guest servi
 
 Each attacker then takes three machines, so our server holds about nine at once.
 
-That day the first making of the company, which is done once and then kept, failed two times out of three before it worked: the database never reached the backup. Rewind now writes the computers' address lists in one step, checks them, and tries again. `./rewind company new 5` makes a company from nothing five times and counts what does not work at the first try.
+That day the first making of the company, which is done once and then kept, failed two times out of three before it worked: the database never reached the backup. Rewind now writes the computers' address lists in one step, checks them, and tries again. `./rewind company new 5` makes a company from nothing five times and counts what does not work at the first try: on 1 January 2027 **all 5 worked at the first try**, in 12 s each ([log](evidence/company-new.txt)).
 
 ## Attacked over the internet
 

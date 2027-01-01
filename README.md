@@ -58,7 +58,7 @@ export VIRTAX_API=<your control node> VIRTAX_API_KEY=<your key>
 ./rewind up company
 ```
 
-The first start makes the company, which takes a few minutes. Then it prints how to be the attacker, how to reach the screen from your laptop, and the link to it. (On a boxd machine, run `sudo apt install linux-headers-$(uname -r)` first.)
+The first start prepares the computers, which takes a few minutes. Then it prints how to be the attacker, how to reach the screen from your laptop, and the link to it. (On a boxd machine, run `sudo apt install linux-headers-$(uname -r)` first.)
 
 **Try it as the attacker:** `ssh -p 2222 root@127.0.0.1`, password `admin`. Paste [`demo/updater.py`](demo/updater.py) into `/tmp/updater.py`. Then choose that step on the screen, press *What if?*, and run `python3 /tmp/updater.py`. It is harmless, and only knows made-up addresses.
 
