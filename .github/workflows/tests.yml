@@ -16,4 +16,5 @@ jobs:
       - run: npm ci --no-fund --no-audit
       - name: Build the guard and the memory tools
         run: guard/build.sh
-      - run: npm test
+      - name: The practice tests (as root, as the memory tool runs inside a machine)
+        run: sudo env "PATH=$PATH" npm test
