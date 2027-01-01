@@ -8,6 +8,11 @@ So when the attack is over, you don't read about it in a log. **You open the hac
 
 [![tests](https://github.com/helenn-szn/Rewind/actions/workflows/tests.yml/badge.svg)](https://github.com/helenn-szn/Rewind/actions/workflows/tests.yml)
 
+<p align="center">
+  <a href="https://youtu.be/hOi9WXVTZNY"><img src="docs/video.png" width="760" alt="Watch the video: the deleted payments are back, in a live copy of the company"></a><br>
+  <b><a href="https://youtu.be/hOi9WXVTZNY">Watch the attack, and how we go back to it</a></b> (2 min 36 s)
+</p>
+
 [What we saw](#what-we-saw) · [How it works](#how-it-works) · [What was hard](#what-was-hard) · [Run it](#run-it) · [Proof](docs/proof.md) · [Raw logs](docs/evidence/)
 
 ## What we saw
