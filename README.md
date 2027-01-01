@@ -91,7 +91,7 @@ Then we made a kernel forget a program, by changing 8-byte links in its memory. 
 
 ### Caught in the act
 
-A program that steals can be over in a second. Save the computer after the command, and the program is gone, and so is what it was about to send. But to send anything, it has to come past our guard, and then it waits for an answer that never comes. So the guard's word is what sets off the save. On our server the computer stood still **10 ms** later. The program was in that save, with what it was about to send in its memory. A save made after it had ended held no trace of it running.
+A program that steals can be over in a second. Save the computer after the command, and the program is gone, and so is what it was about to send. But to send anything, it has to come past our guard, and then it waits for an answer that never comes. So the guard's word is what sets off the save. On our server one computer stood still **10 ms** later, and a whole company 13 ms. The program was in that save, with what it was about to send in its memory. A save made after it had ended held no trace of it running.
 
 ### The guard has to come first
 

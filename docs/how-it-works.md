@@ -53,6 +53,8 @@ After every command all three are paused, saved and let go together, so a moment
 
 The guard tells of each try as it drops it. Rewind then holds the machine still, or all three of a company, and saves it as it stands: the program is still there, waiting. An address is caught once for each command, and at most twelve such saves are made of one attacker, so nobody can fill the server with them. What is told and what is saved are two steps, so the program may have run on for some milliseconds in between: each such moment keeps how many ([`src/receptionist.mjs`](../src/receptionist.mjs)).
 
+Our demo program tells the attacker `Already up to date.` In the moment it was caught, its own code is still in its memory, with the line that would have sent the customer list out.
+
 ## Who stops a packet
 
 ```mermaid
