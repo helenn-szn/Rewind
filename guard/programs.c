@@ -47,10 +47,15 @@ static u64 own(u64 top, u64 v) {
   }
   return table | (v & 4095);
 }
-static size_t words(u64 mm, unsigned char *to, size_t most) {
-  u64 a = at(mm + s.args), b = at(mm + s.args + 8), top = at(mm + s.top); size_t n = 0; if (a >= b || b - a > (1 << 21)) return 0;
-  while (a < b && n < most) { u64 p = own(top, a); size_t k = 4096 - (a & 4095); if (k > b - a) k = b - a; if (k > most - n) k = most - n; if (!in(p, k)) break; memcpy(to + n, ram + p, k); n += k; a += k; }
+static size_t pull(u64 top, u64 a, u64 b, unsigned char *to, size_t most) {
+  size_t n = 0; while (a < b && n < most) { u64 p = own(top, a); size_t k = 4096 - (a & 4095); if (k > b - a) k = b - a; if (k > most - n) k = most - n; if (!in(p, k)) break; memcpy(to + n, ram + p, k); n += k; a += k; }
   return n;
+}
+static size_t words(u64 mm, unsigned char *to, size_t most) {
+  u64 a = at(mm + s.args), b = at(mm + s.args + 8), top = at(mm + s.top); if (a >= b || b - a > (1 << 21) || b >= 1ULL << 56) return 0;
+  /* As the kernel tells it: a program that wrote a longer name over its words, as sshd does, goes on past their end. */
+  unsigned char last; if (pull(top, b - 1, b, &last, 1) == 1 && last) { size_t got = pull(top, a, a + most, to, most), l = strnlen((char *)to, got); return l + (l < got); } /* with the zero that ends it */
+  return pull(top, a, b, to, most);
 }
 /* The file a program runs, by the names from it up to the root of what it lies on. */
 static size_t file(u64 mm, char *to, size_t most, int *gone) {
@@ -138,7 +143,7 @@ static int learn(u64 init, u64 base) {
   if (!ok) return no("the files they run");
   ok = 0; u64 m = at(told[0].task + s.mm) - s.base; unsigned char got[4096];
   for (s.levels = 4; s.levels <= 5 && !ok; s.levels += !ok) for (s.top = 0; s.top < MM && !ok; s.top += ok ? 0 : 8) { u64 t = at(m + s.top); if (!direct(t) || t & 4095) continue;
-    for (s.args = 0; s.args < MM; s.args += 8) { ok = 1; for (int k = 0; ok && k < tolds; k++) { u64 mk = at(told[k].task + s.mm) - s.base, x = at(mk + s.args), y = at(mk + s.args + 8); size_t want = told[k].n; ok = x && x < 1ULL << 56 && y >= x && (want < 4096 ? y - x == want : y - x >= want) && words(mk, got, want) == want && !memcmp(got, told[k].args, want); } if (ok) break; } }
+    for (s.args = 0; s.args < MM; s.args += 8) { ok = 1; for (int k = 0; ok && k < tolds; k++) { u64 mk = at(told[k].task + s.mm) - s.base; size_t want = told[k].n; ok = want && words(mk, got, sizeof got) == want && !memcmp(got, told[k].args, want); } if (ok) break; } }
   if (!ok) return no("their words");
   for (size_t i = 0; i < SHAPE; i++) printf("%s%" PRIx64, i ? " " : "", ((u64 *)&s)[i]); putchar('\n'); return 0;
 }

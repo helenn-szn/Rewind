@@ -11,7 +11,7 @@ open(f"{R}/init", "w").write("""#!/bin/busybox sh
 grep Kernel /proc/iomem | sed 's/^/iomem /'; grep -E ' (_text|init_task|page_offset_base)$' /proc/kallsyms | sed 's/^/name /'
 unshare -p -m -f /bin/sh /inner
 """)
-open(f"{R}/inner", "w").write("""mount -t proc p /proc; hostname pay-db-01; hold a 'word with spaces' & sleep 86400 & hold payments /srv/database/payments.csv & sleep 1
+open(f"{R}/inner", "w").write("""mount -t proc p /proc; hostname pay-db-01; hold a 'word with spaces' & WIDE=0123456789012345678901234567890123456789 hold title & sleep 86400 & hold payments /srv/database/payments.csv & sleep 1
 echo | look > /tmp/said; sed 's/^/look /' /tmp/said; echo ready
 while read line; do eval "$line"; echo done; done
 """)
