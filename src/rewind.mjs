@@ -11,6 +11,7 @@ import { openScreen } from "./web.mjs";
 import { prove } from "./prove.mjs";
 import { Company, builds, tryCompany } from "./company.mjs";
 import { rounds } from "./rounds.mjs";
+import { alone } from "./alone.mjs";
 const directory = process.env.REWIND_DATA ?? "data", [what, ...rest] = process.argv.slice(2);
 const record = new Record(directory);
 
@@ -109,4 +110,4 @@ async function again(asked) {
 }
 const commands = { up, company, rounds: () => again(rest[0]), prove: () => proof(rest[0]), bench: () => bench(rest[0]), list, open: () => open(...rest), fresh, service, clean };
 if (!commands[what]) { console.log("usage: ./rewind up [company] [guest] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company [new [times]] | rounds [times] | fresh | service [remove] | clean [--saves]"); process.exit(2); }
-try { await commands[what](); } catch (e) { console.error(e.message, e.failure ? JSON.stringify(e.failure) : ""); process.exit(1); }
+try { if (!["list", "open"].includes(what)) await alone(); await commands[what](); } catch (e) { console.error(e.message, e.failure ? JSON.stringify(e.failure) : ""); process.exit(1); }

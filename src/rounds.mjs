@@ -46,7 +46,11 @@ async function round({ cluster, start, name, recall, patience }) {
     const gone = !(await sh(c, "db", `cat ${PAYMENTS} 2>/dev/null`)).includes(word), t2 = performance.now(), then = await company(before); r.ms.back = Math.round(performance.now() - t2);
     const there = (await sh(then, "db", `cat ${PAYMENTS}`)).includes(word), [on, s] = await goesOn(then);
     if (gone && there && on && !story(s)) r.ok.back = true; else no("back", !gone ? "they were never deleted" : !there ? "they are not there" : story(s) || "its payments do not go on");
-  } catch (e) { r.threw = true; r.why.push(`it stopped: ${e.message}${e.failure ? ` ${JSON.stringify(e.failure)}` : ""}`); }
+  } catch (e) {
+    r.threw = true; r.why.push(`it was cut short: ${e.message}${e.failure ? ` ${JSON.stringify(e.failure)}` : ""}`);
+    // Which computer is not well, and how it ended, is asked now: in a moment they are all removed.
+    for (const c of open) for (const [computer, m] of Object.entries(c.machines)) { const x = await client.machine.get(m).catch((g) => ({ phase: g.message })); if (x.phase !== "running") r.why.push(`${computer}: ${x.phase}${x.ended ? ` ${JSON.stringify(x.ended)}` : ""}`); }
+  }
 
   for (const c of open) await within(c.remove(), "removing a company", 60).catch((e) => r.why.push(e.message));
   for (const p of points) await within(client.point.remove(p), "removing a save", 60).catch((e) => r.why.push(e.message));
@@ -69,7 +73,7 @@ export async function rounds({ cluster, times, directory, say = console.log, rec
     tell(`${good ? "PASS" : "FAIL"}  ${String(i).padStart(String(times).length)}  ${Math.round((performance.now() - t) / 1000)} s${r.ms.behind === undefined ? "" : `, stood still ${r.ms.behind} ms after the guard told`}${r.ms.back === undefined ? "" : `, back in ${r.ms.back} ms`}${r.why.length ? `\n        ${r.why.join("\n        ")}` : ""}`);
     row = r.threw ? row + 1 : 0; if (row === 5) { tell(`Five in a row could not be finished, so the other ${times - i} are not tried.`); break; }
   }
-  tell(""); for (const [q, what] of Object.entries(ASKED)) tell(`${String(all.filter((r) => r.ok[q]).length).padStart(String(all.length).length)} of ${all.length}  ${what}`);
+  tell(""); for (const [q, what] of Object.entries(ASKED)) { const never = all.filter((r) => r.ok[q] === undefined).length; tell(`${String(all.filter((r) => r.ok[q]).length).padStart(String(all.length).length)} of ${all.length}  ${what}${never ? ` (${never} cut short before this was asked)` : ""}`); }
   const had = (k) => all.map((r) => r.ms[k]).filter((x) => x !== undefined);
   for (const [k, what] of [["behind", "from the guard's word until all three stood still"], ["still", "held still for a save"], ["back", "a whole company back"]]) if (had(k).length) tell(`${what}: middle ${middle(had(k))}`);
   const good = all.filter((r) => r.good).length; tell(`\n${good} of ${times} rounds passed whole, in ${Math.round((performance.now() - from) / 60000)} minutes. Kept in ${file}`);

@@ -1,0 +1,114 @@
+The whole attack, 100 times, each in a company of its own. 2027-01-01 18:47 UTC
+PASS    1  24 s, stood still 17 ms after the guard told, back in 560 ms
+PASS    2  20 s, stood still 15 ms after the guard told, back in 541 ms
+PASS    3  20 s, stood still 17 ms after the guard told, back in 570 ms
+PASS    4  20 s, stood still 14 ms after the guard told, back in 583 ms
+PASS    5  20 s, stood still 11 ms after the guard told, back in 579 ms
+PASS    6  20 s, stood still 15 ms after the guard told, back in 555 ms
+PASS    7  20 s, stood still 15 ms after the guard told, back in 583 ms
+PASS    8  20 s, stood still 14 ms after the guard told, back in 596 ms
+PASS    9  20 s, stood still 11 ms after the guard told, back in 569 ms
+PASS   10  20 s, stood still 12 ms after the guard told, back in 556 ms
+PASS   11  20 s, stood still 12 ms after the guard told, back in 554 ms
+PASS   12  20 s, stood still 16 ms after the guard told, back in 621 ms
+PASS   13  19 s, stood still 14 ms after the guard told, back in 580 ms
+PASS   14  20 s, stood still 14 ms after the guard told, back in 618 ms
+PASS   15  20 s, stood still 14 ms after the guard told, back in 565 ms
+PASS   16  20 s, stood still 13 ms after the guard told, back in 590 ms
+PASS   17  19 s, stood still 14 ms after the guard told, back in 559 ms
+PASS   18  20 s, stood still 14 ms after the guard told, back in 541 ms
+PASS   19  20 s, stood still 12 ms after the guard told, back in 560 ms
+PASS   20  20 s, stood still 12 ms after the guard told, back in 617 ms
+PASS   21  20 s, stood still 13 ms after the guard told, back in 603 ms
+PASS   22  20 s, stood still 13 ms after the guard told, back in 647 ms
+PASS   23  20 s, stood still 13 ms after the guard told, back in 556 ms
+PASS   24  20 s, stood still 15 ms after the guard told, back in 630 ms
+PASS   25  20 s, stood still 18 ms after the guard told, back in 544 ms
+PASS   26  20 s, stood still 13 ms after the guard told, back in 593 ms
+PASS   27  20 s, stood still 15 ms after the guard told, back in 594 ms
+PASS   28  20 s, stood still 17 ms after the guard told, back in 564 ms
+PASS   29  20 s, stood still 15 ms after the guard told, back in 572 ms
+PASS   30  20 s, stood still 18 ms after the guard told, back in 574 ms
+PASS   31  20 s, stood still 13 ms after the guard told, back in 620 ms
+PASS   32  20 s, stood still 22 ms after the guard told, back in 648 ms
+PASS   33  19 s, stood still 15 ms after the guard told, back in 580 ms
+PASS   34  20 s, stood still 12 ms after the guard told, back in 643 ms
+PASS   35  20 s, stood still 24 ms after the guard told, back in 624 ms
+PASS   36  20 s, stood still 16 ms after the guard told, back in 569 ms
+FAIL   37  5 s, stood still 11 ms after the guard told
+        it stopped: the machine cannot do this in the phase it is in {"phase":"stopped","class":"conflict","code":"wrong-phase","message":"the machine cannot do this in the phase it is in"}
+        no such machine
+PASS   38  19 s, stood still 14 ms after the guard told, back in 585 ms
+PASS   39  20 s, stood still 22 ms after the guard told, back in 631 ms
+PASS   40  19 s, stood still 15 ms after the guard told, back in 648 ms
+PASS   41  20 s, stood still 13 ms after the guard told, back in 595 ms
+PASS   42  19 s, stood still 15 ms after the guard told, back in 620 ms
+PASS   43  19 s, stood still 12 ms after the guard told, back in 576 ms
+PASS   44  20 s, stood still 16 ms after the guard told, back in 570 ms
+PASS   45  20 s, stood still 15 ms after the guard told, back in 591 ms
+PASS   46  20 s, stood still 15 ms after the guard told, back in 601 ms
+PASS   47  20 s, stood still 14 ms after the guard told, back in 613 ms
+PASS   48  20 s, stood still 13 ms after the guard told, back in 585 ms
+PASS   49  20 s, stood still 17 ms after the guard told, back in 613 ms
+PASS   50  20 s, stood still 14 ms after the guard told, back in 635 ms
+PASS   51  19 s, stood still 12 ms after the guard told, back in 591 ms
+PASS   52  20 s, stood still 14 ms after the guard told, back in 568 ms
+PASS   53  20 s, stood still 18 ms after the guard told, back in 631 ms
+PASS   54  19 s, stood still 11 ms after the guard told, back in 567 ms
+PASS   55  20 s, stood still 15 ms after the guard told, back in 594 ms
+PASS   56  19 s, stood still 9 ms after the guard told, back in 552 ms
+PASS   57  19 s, stood still 11 ms after the guard told, back in 546 ms
+PASS   58  19 s, stood still 17 ms after the guard told, back in 557 ms
+PASS   59  20 s, stood still 14 ms after the guard told, back in 629 ms
+PASS   60  19 s, stood still 13 ms after the guard told, back in 586 ms
+PASS   61  19 s, stood still 15 ms after the guard told, back in 551 ms
+PASS   62  19 s, stood still 14 ms after the guard told, back in 580 ms
+PASS   63  19 s, stood still 12 ms after the guard told, back in 525 ms
+PASS   64  20 s, stood still 16 ms after the guard told, back in 637 ms
+PASS   65  19 s, stood still 13 ms after the guard told, back in 567 ms
+PASS   66  20 s, stood still 11 ms after the guard told, back in 595 ms
+PASS   67  19 s, stood still 10 ms after the guard told, back in 622 ms
+PASS   68  19 s, stood still 12 ms after the guard told, back in 587 ms
+PASS   69  20 s, stood still 15 ms after the guard told, back in 592 ms
+PASS   70  19 s, stood still 10 ms after the guard told, back in 569 ms
+PASS   71  19 s, stood still 17 ms after the guard told, back in 585 ms
+PASS   72  20 s, stood still 13 ms after the guard told, back in 570 ms
+PASS   73  20 s, stood still 13 ms after the guard told, back in 619 ms
+PASS   74  19 s, stood still 17 ms after the guard told, back in 601 ms
+PASS   75  19 s, stood still 10 ms after the guard told, back in 648 ms
+PASS   76  19 s, stood still 12 ms after the guard told, back in 559 ms
+PASS   77  20 s, stood still 14 ms after the guard told, back in 589 ms
+PASS   78  20 s, stood still 11 ms after the guard told, back in 641 ms
+PASS   79  19 s, stood still 12 ms after the guard told, back in 599 ms
+PASS   80  20 s, stood still 11 ms after the guard told, back in 591 ms
+PASS   81  19 s, stood still 12 ms after the guard told, back in 567 ms
+PASS   82  19 s, stood still 15 ms after the guard told, back in 583 ms
+PASS   83  20 s, stood still 18 ms after the guard told, back in 596 ms
+PASS   84  19 s, stood still 11 ms after the guard told, back in 590 ms
+PASS   85  19 s, stood still 15 ms after the guard told, back in 616 ms
+PASS   86  20 s, stood still 9 ms after the guard told, back in 598 ms
+PASS   87  19 s, stood still 14 ms after the guard told, back in 587 ms
+PASS   88  20 s, stood still 18 ms after the guard told, back in 669 ms
+PASS   89  19 s, stood still 12 ms after the guard told, back in 603 ms
+PASS   90  20 s, stood still 11 ms after the guard told, back in 588 ms
+PASS   91  20 s, stood still 14 ms after the guard told, back in 646 ms
+PASS   92  19 s, stood still 13 ms after the guard told, back in 588 ms
+PASS   93  19 s, stood still 12 ms after the guard told, back in 581 ms
+PASS   94  19 s, stood still 13 ms after the guard told, back in 561 ms
+PASS   95  20 s, stood still 12 ms after the guard told, back in 630 ms
+PASS   96  19 s, stood still 13 ms after the guard told, back in 604 ms
+PASS   97  19 s, stood still 14 ms after the guard told, back in 604 ms
+PASS   98  20 s, stood still 16 ms after the guard told, back in 616 ms
+PASS   99  20 s, stood still 11 ms after the guard told, back in 594 ms
+PASS  100  19 s, stood still 13 ms after the guard told, back in 572 ms
+
+ 99 of 100  nothing got out
+ 99 of 100  saved while the program still tried
+ 99 of 100  the stolen payments found in memory
+ 99 of 100  the deleted payments back, in a company that goes on
+100 of 100  nothing left behind
+from the guard's word until all three stood still: middle 14 ms, slowest 24 ms
+held still for a save: middle 92 ms, slowest 207 ms
+a whole company back: middle 589 ms, slowest 669 ms
+
+99 of 100 rounds passed whole, in 32 minutes. Kept in data/rounds.txt

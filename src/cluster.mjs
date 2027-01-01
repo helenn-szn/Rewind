@@ -167,7 +167,7 @@ export class Cluster {
     };
     await each("machine", await client.machine.list(), (m) => this.remove(m));
     // An attack is kept. What a proof or a check that was cut short left behind is not.
-    await each("save", (await client.point.list()).filter((p) => saves || (attacks && (p.labels?.role === "moment" || (p.labels?.role in MADE && p.labels.made !== MADE[p.labels.role]))) || /^(prove-|disk-|bench$)/.test(p.labels?.attacker ?? "")), (p) => client.point.remove(p));
+    await each("save", (await client.point.list()).filter((p) => saves || (attacks && (p.labels?.role === "moment" || (p.labels?.role in MADE && p.labels.made !== MADE[p.labels.role]))) || /^(prove-|round-|disk-|bench$)/.test(p.labels?.attacker ?? "")), (p) => client.point.remove(p));
     await each("disk", await client.disk.list({ unused: true }), (d) => client.disk.remove(d));
     await each("network", await client.network.list(), (n) => client.network.remove(n));
     return left;

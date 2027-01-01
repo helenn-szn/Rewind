@@ -22,6 +22,8 @@ So when the attack is over, you don't read about it in a log. **You open the hac
 | **549 ms** | **0** | **1** | **36 of 36** |
 | to bring three hacked computers back to life | programs that got out, in an attack over the internet | program hidden by the kernel itself, and found | checks passed on real machines |
 
+We played the whole attack **100 times** in a row, each in a new company: **99 held in every check, and one was cut short**. [What we think happened to it](docs/proof.md#a-hundred-times), and [the full log](docs/evidence/rounds-100.txt).
+
 **Judging this?** These three are the ones to look at:
 
 1. **[An attack over the internet.](docs/proof.md#attacked-over-the-internet)** One of us played the attacker, from his own laptop. All 12 moments were saved. His program tried twice to get out, and was stopped both times. The payments he deleted were back in a live copy of the company.

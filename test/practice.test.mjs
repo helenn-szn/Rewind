@@ -313,8 +313,16 @@ test("the whole attack is played in rounds, and what does not hold is told with 
     const text = said.join("\n"); assert.equal(readFileSync(join(directory, "rounds.txt"), "utf8").trim(), text.slice(text.indexOf("The whole attack")).trim());
     const q = { "it got out": ["blocked", /nothing got out: no, the program said "Update complete/], "saved too late": ["caught", /no such program in the save/], "not in memory": ["held", /holds this round's word/], "payments torn": ["back", /payment 7 never came/], "save left": ["clean", /nothing left behind: no, point/] }[broken];
     if (!broken) { assert.equal(got.bad, 0, text); assert.match(text, /2 of 2 rounds passed whole/); const left = await client.point.list(); assert.equal(left.length, 3); assert.equal((await client.machine.list()).length + (await client.network.list()).length, 0); }
-    else if (broken === "no answer") { assert.equal(got.bad, 7); assert.equal(got.all.length, 5); assert.match(text, /it stopped: its try to get out took longer/); assert.match(text, /the other 2 are not tried/); }
+    else if (broken === "no answer") { assert.equal(got.bad, 7); assert.equal(got.all.length, 5); assert.match(text, /it was cut short: its try to get out took longer/); assert.match(text, /the other 2 are not tried/); assert.match(text, /0 of 5  nothing got out \(5 cut short before this was asked\)/); }
     else { assert.equal(got.bad, 2, broken); assert.match(text, q[1]); for (const r of got.all) for (const [k, ok] of Object.entries(r.ok)) assert.equal(ok, k !== q[0], `${broken}: ${k}\n${text}`); }
     await cluster.close(); await pretend.close();
   }
+});
+
+test("only one command at a time works with the machines of a server, and the place is free again when it ends", async () => {
+  const { alone } = await import("../src/alone.mjs"), { createServer } = await import("node:net"), free = await new Promise((ok) => { const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); }); });
+  const first = await alone(free); await assert.rejects(alone(free), /Another .\/rewind is at work/); await new Promise((r) => first.close(r)); (await alone(free)).close();
+  const run = (what) => spawnSync(process.execPath, [new URL("../src/rewind.mjs", import.meta.url).pathname, what], { env: { ...process.env, REWIND_ALONE: String(free), REWIND_DATA: mkdtempSync(join(tmpdir(), "rt-")) }, encoding: "utf8", timeout: 20000 });
+  const busy = spawn(process.execPath, ["-e", `require("net").createServer().listen(${free}, "127.0.0.1", () => console.log("held"))`], { stdio: ["ignore", "pipe", "ignore"] }); await new Promise((r) => busy.stdout.once("data", r));
+  try { const clean = run("clean"); assert.equal(clean.status, 1); assert.match(clean.stderr, /Another .\/rewind is at work/); assert.match(run("list").stdout, /Nothing saved yet/); } finally { busy.kill(); }
 });
