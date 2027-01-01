@@ -104,8 +104,8 @@ All of the code here was written during the hackathon, from 28 December 2026, by
 
 ## Good to know
 
-- **Every command is a moment you can go back to.** The save holds the whole computer, so what a program did between two commands is there in the next one.
-- **The attacker's word is never enough.** *Check the disk* and *Search the memory* bring tools of their own, and the kernel is compared from the server.
+- **Every command is a moment you can go back to.** The save holds the whole computer, so what a program leaves running, in memory or on the disk is in it too.
+- **We don't take the attacker's word for it.** *Check the disk* and *Search the memory* bring tools of their own, and the kernel is compared from the server.
 - **Invite people you know.** `./rewind up company guest` makes a strong password for one guest and shuts after 30 minutes. The trap is built for that, and not yet for strangers.
 
 [The full limits](docs/limits.md)
