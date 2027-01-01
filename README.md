@@ -1,51 +1,92 @@
-# Rewind
+<h1 align="center">
+  <img src="docs/rewind.svg" alt="Rewind. An attacker signs in, runs a program, goes on to the database, steals the payments and deletes them. Each command is saved as a moment. Then Rewind goes back to moment 4, and the same company is alive again with the payments in it.">
+</h1>
 
-**Go back to any saved moment of a hack, and open the hacked computer as it was.**
+**Rewind is a fake company that lets attackers in.** Each one gets a private copy of it, running on [virtax](https://github.com/boxd-sh/virtax). After every command the whole company is saved: the memory, the running programs and the disks of three computers, at one instant.
 
-Rewind is a trap. It looks like a payments company with a weak password. Every attacker who gets in is given a private copy of it, running on [virtax](https://github.com/boxd-sh/virtax), and the whole computer is saved after each command: its memory, its running programs and its disk.
+So when the attack is over, you don't read about it in a log. **You open the hacked computers at the moment you want, still running, and try what would have happened next.**
 
-So when the attack is over, you don't read about it in a log. You open the computer at the moment you want, type in it, and try what would have happened next.
+[What we saw](#what-we-saw) · [How it works](#how-it-works) · [What was hard](#what-was-hard) · [Run it](#run-it) · [Proof](docs/proof.md)
+
+## What we saw
+
+| | | | |
+| :---: | :---: | :---: | :---: |
+| **549 ms** | **0** | **0.7 s** | **30 of 30** |
+| to bring three hacked computers back to life | programs that got out, in an attack over the internet | to find a program that had deleted its own file | checks passed on real machines |
+
+**Judging this?** These three are the ones to look at:
+
+1. **[A real attack over the internet.](docs/proof.md#attacked-over-the-internet)** One of us attacked it from his own laptop. All 12 moments were saved. His program tried twice to get out, and was stopped both times. The payments he deleted were back in a live copy of the company.
+2. **[Three computers saved at one instant,](#three-computers-at-one-instant)** while payments run between them. All 5 copies went on without losing one. Saved one after another, they did not.
+3. **[A program that is on no disk.](#search-the-memory)** It deleted its own file and ran on. Rewind found it in the saved memory, with the stolen payments it was holding.
+
+## How it works
+
+![The attacker comes in over SSH to a private copy of a website, a database and a backup. A guard on the server stops all that tries to leave. After every command the three computers are saved at one instant. Any saved moment can be opened, asked, checked, searched, or run two ways](docs/how-it-fits.svg)
+
+1. **The attacker signs in** over SSH with a weak password. His copy is forked from computers that are already running, so a machine is ready in about a tenth of a second, and he shares it with nobody.
+2. **He does what he came for.** A key left on the website opens the database. The guard lets him move inside the company, and writes down every step.
+3. **Nothing gets out.** An eBPF program on the server, where he cannot reach it, stops every packet that tries to leave, and tells where it was going.
+4. **Each command becomes a moment.** All three computers stand still for about 70 ms, are saved, and go on.
+
+Then it is your turn. Here is what you can do with a moment.
+
+### Open the company
+
+All three computers run again from that moment, on a new network, with their payments going on. You get a terminal in each of them. What you do there changes neither the save nor anyone else's copy, so you can break it and open it again.
+
+### Ask every moment
+
+Type one command, and Rewind runs it in a copy of every saved moment. Moments that answer the same are put together, so what is left is where the answer changed. *When did the payments disappear?* took 2.8 s over the 12 moments of the real attack.
+
+![One question to six saved moments. The answer changed twice: a note appeared after one command and was gone after the next](docs/ask-every-moment.png)
+
+### Check the disk
+
+The attacker swapped `ls` for one that leaves his file out. So we don't ask his computer. A clean one opens the saved disk, compares it with the disk from before he came, and marks what his computer does not list.
 
 ![An attacker went from the website to the database, copied the payments and hid the copy. Rewind found it on the saved disk](docs/hidden-file.png)
 
-## Judging this? Look at these three
+### Search the memory
 
-| | What happened | |
-| --- | --- | --- |
-| **A real attack over the internet** | One of us attacked it from his own laptop. All 12 moments were saved. Both times his program tried to get out, it was stopped. The payments he deleted were back, in a live copy of the company, in **549 ms** | [The attack](docs/proof.md#attacked-over-the-internet) |
-| **Three computers saved at one instant** | A website, a database and a backup are saved together while payments run between them. In **5 of 5** copies all three agreed. Saved one after another instead, they did not | [The company](docs/proof.md#the-company) |
-| **A program that deleted its own file** | Nothing on the disk shows it. Rewind found it in the saved memory in **0.7 s**, with the stolen data it was holding | [How](docs/how-it-works.md#search-the-memory) |
+Some things are on no disk at all. A program can start, delete its file and run on, with the stolen data in its memory. A save holds the memory too, so it is there. Rewind tells which programs have no file any more, which are hidden from the computer's own list, and which ones hold a word you give it.
 
-`./rewind prove` checks all the claims about copies on real machines, and fails if one is not true: **30 of 30** on our server. [What it checks](docs/proof.md)
+![A program whose file was deleted is still running, and holds the stolen payments in its memory](docs/search-memory.png)
 
-## Follow one attack
+### What if?
 
-1. **The attacker signs in** over SSH and lands on `pay-prod-01`. It is their own copy, ready in about a tenth of a second.
-2. **They look around, steal, and hide things.** After each command, Rewind saves the whole computer. They can go on from the website to the database, and all three computers are saved together.
-3. **Nothing gets out.** A small program on the server, outside the attacker's computer, stops every packet and writes down where it was going.
-4. **You open the timeline** and choose a moment. Then you can:
-
-| | |
-| --- | --- |
-| **Open it** | The computer runs again from that moment, with a terminal |
-| **Ask every moment** | Run one command in all the saved moments, and see when the answer changed |
-| **Check the disk** | See each file that was added, changed or removed, and which ones the attacker hid |
-| **Search the memory** | Find programs that left no file, or any word a program still holds |
-| **What if?** | Run the same command in two copies of one moment, one with a pretend internet and one without |
-
-*What if?* is how you catch a program that is pretending. Ours says `Already up to date.` when it is offline. Give it a pretend internet, and it sends out the customer list:
+One moment is opened twice, and the same command runs in both: once with no internet, and once with a pretend one that answers every address from inside the copy. Our demo program says `Already up to date.` when it is alone. Give it an internet to talk to, and it sends out the customer list.
 
 ![The same program run in two copies of one moment. With no internet it says it is up to date. With a pretend internet it sends the customer list out](docs/what-if.png)
 
-## What it does with virtax
+## What was hard
 
-- **Forks and saves of running machines.** Each attacker, each reopened moment and each side of *What if?* is a fork. An attack of a hundred commands is a hundred saves of one machine, and any of them opens again.
-- **Several machines at one instant.** virtax saves one machine at a time. Rewind pauses a company of three, saves them and lets them go on together, on a network of their own.
-- **A guest service.** `./rewind service` makes our memory and disk tools a part of virtax, so they go into a copy from outside. No command is run in the attacker's computer to put them there.
-- **An eBPF guard in front of virtax's own.** Both sit on the machine's network card on the server. Ours goes first, and tells what was tried.
-- **The kernel read from the server.** Rewind compares the kernel in a copy's memory with that of the first save, 31 MB in about 80 ms, and nothing in the copy runs for it. A function we hooked on purpose was found and named.
+### Three computers at one instant
 
-virtax itself is not changed. [How each part works](docs/how-it-works.md)
+virtax saves one machine at a time. But a company is not three machines. It is three machines in the middle of talking to each other. Save them one by one, and the website remembers payments the database has never heard of.
+
+![Saved together, the three computers stop at the same payment. Saved one after another, the website was told that payment 28,682 is safe, but the save of the database ends at 28,283](docs/saved-together.svg)
+
+Rewind pauses all three, saves them, and lets them go on together. To know that this works, numbered payments run between them the whole time, and every copy is checked for one that is missing. The same check must fail when the three are saved one after another, and it does.
+
+### A disk is not whole by itself
+
+What a program has just written is often still in memory, and not on the disk yet. Read the saved disk as it is, and the newest files are missing. So a copy of the moment first writes out what it holds. A tiny program of ours asks for that, and uses none of the attacker's tools. Only then does a clean computer open the disk.
+
+### A hacked computer can lie
+
+Any tool inside it may have been changed, so ours are brought along and ask the kernel. But root can change a kernel too. So Rewind reads the kernel from the server, out of the memory virtax holds for the machine, and compares 31 MB of it with the one from before he came. Nothing runs in the machine for that. When we hooked one function on purpose, it was found and named: `vfs_read`.
+
+### The guard has to come first
+
+virtax puts an eBPF program of its own on each machine's network card, and wants to be the last one there. Ours attaches in front of it, needs no change to virtax, and sees each try before it is dropped. A copy that cannot be guarded is destroyed, and never handed out.
+
+### A tool that leaves no trace
+
+`./rewind service` makes our memory and disk tools a guest service of virtax itself. virtax puts them into a copy from outside. Nothing is written to the attacker's disk, and no command is run in his computer to put them there.
+
+[More on how each part is built](docs/how-it-works.md)
 
 ## Run it
 
