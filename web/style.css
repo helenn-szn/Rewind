@@ -15,7 +15,7 @@ nav{overflow-x:auto;flex:none;scrollbar-width:none;padding:0 4px 10px}#attackers
 .steps li{position:relative}#steps li::before{content:"";position:absolute;left:18.5px;top:0;bottom:0;width:1px;background:#2b3142}#steps li:first-child::before{top:18px}#steps li:last-child::before{bottom:calc(100% - 18px)}
 .steps button,.steps .tried,.steps .moved{position:relative;width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:baseline;text-align:left;padding:6px 10px 6px 36px;border-radius:10px;transition:background .15s}
 #steps button::before,.steps .tried::after,.steps .moved::after{content:"";position:absolute;left:15px;top:13px;width:8px;height:8px;border-radius:50%;background:var(--save);box-shadow:0 0 0 3px var(--pane)}
-#steps .tried::after{background:var(--hot)}#steps .moved::after{background:var(--way)}#steps [aria-current=true] button::before{background:#fff;box-shadow:0 0 0 4px rgba(142,162,255,.35)}
+#steps .tried::after{background:var(--hot)}#steps .caught button::before{background:var(--pane);border:2px solid var(--hot)}.steps .caught span{font-size:13.5px;font-weight:600;color:var(--hot)}#steps .moved::after{background:var(--way)}#steps [aria-current=true] button::before{background:#fff;box-shadow:0 0 0 4px rgba(142,162,255,.35)}
 .steps button:hover{background:rgba(255,255,255,.04)}.steps [aria-current=true] button{background:var(--lift)}
 .steps time,.steps .t{font:400 12px/1.5 Mono;color:#707a91;grid-column:2;grid-row:1}
 .steps code{font:400 12.5px/1.5 Mono;word-break:break-all;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
@@ -36,6 +36,7 @@ header{display:flex;align-items:center;gap:8px;padding:3px 4px 0 10px;flex:none}
 #path line{stroke:#272d3c;stroke-width:1;vector-effect:non-scaling-stroke}
 #path polyline{fill:none;stroke:url(#heat);stroke-width:4;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 7px rgba(255,130,115,.5))}#path .ahead{stroke:#4a4350;filter:none}
 .tick{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--pane);border:3px solid var(--save)}
+.tick.caught{border-color:var(--hot);box-shadow:0 0 0 3px rgba(255,109,141,.25)}
 .tick.here{width:18px;height:18px;margin:-9px 0 0 -9px;background:#fff;border:0;box-shadow:0 0 0 5px rgba(255,255,255,.18)}
 .tick.tried{border:0;background:var(--hot);box-shadow:0 0 0 3px var(--pane);width:16px;height:16px;margin:-8px 0 0 -8px}.tick.tried::after{content:"";position:absolute;left:4px;right:4px;top:7px;height:2px;border-radius:1px;background:#fff}
 .head{position:absolute;top:0;bottom:-8px;width:0;border-left:1.5px solid rgba(255,255,255,.55);pointer-events:none;transition:left .22s cubic-bezier(.2,.8,.2,1)}

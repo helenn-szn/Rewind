@@ -8,6 +8,7 @@ import { sleep } from "./cluster.mjs";
 import { Company } from "./company.mjs";
 
 const PASSWORDS = new Set(["admin", "password", "123456", "root", "letmein"]); // weak on purpose
+const CAUGHT = 12; // saves of one attacker made because a program tried to get out, at most
 const QUIET = 250, LONGEST = 3000; // ms: a command is taken as done once its output rests, or after this long
 
 function hostKey(directory) {
@@ -32,27 +33,35 @@ export class Typed {
   }
 }
 
-class Visit {
-  #moment = 0; #saving = Promise.resolve(); #lastOutput = 0;
+export class Visit {
+  #moment = 0; #saving = Promise.resolve(); #lastOutput = 0; #during; #met = new Set(); #catches = 0;
   constructor({ cluster, record, say, attacker, machine, guard, company }) {
     Object.assign(this, { cluster, record, say, attacker, machine, guard, company });
-    company?.tell((e) => { record.add({ ...e, attacker }); say(e.kind === "moved" ? `attacker ${attacker}: went from ${e.from} to ${e.into}, port ${e.port}` : `attacker ${attacker}: STOPPED ${e.computer} to ${e.name || e.to}${e.port ? `, port ${e.port}` : ""}`); });
+    company?.tell((e) => { const since = performance.now(); record.add({ ...e, attacker }); if (e.kind === "tried") this.catch(e, since); say(e.kind === "moved" ? `attacker ${attacker}: went from ${e.from} to ${e.into}, port ${e.port}` : `attacker ${attacker}: STOPPED ${e.computer} to ${e.name || e.to}${e.port ? `, port ${e.port}` : ""}`); });
     guard?.tell((t) => {
-      record.add({ kind: "tried", attacker, ...t });
+      const since = performance.now(); record.add({ kind: "tried", attacker, ...t }); this.catch(t, since);
       say(`attacker ${attacker}: STOPPED ${t.protocol} to ${t.name || t.to}${t.port ? `, port ${t.port}` : ""}`);
     });
   }
 
+  /** A program has just tried to get out, and waits for an answer that never comes. It is saved as it waits: after the
+   *  command it may be gone, and with it what it was about to send. The same address is caught once for each command. */
+  catch({ protocol, name, to, port, computer }, since) {
+    const where = `${computer ?? ""}/${name || to}/${port ?? ""}`; if (!this.#moment || this.over || this.#met.has(where) || this.#catches >= CAUGHT) return;
+    this.#met.add(where); this.#catches++; this.save(`trying to reach ${name || to}${port && !name ? `, port ${port}` : ""}`, { protocol, name, to, port, computer }, since);
+  }
+
   /** Saves in turn, never two at once. A save that fails is told and does not end the visit. */
-  save(why) {
+  save(why, caught, since) {
+    const during = this.#during;
     return (this.#saving = this.#saving.then(async () => {
       const moment = ++this.#moment, from = performance.now();
       try {
-        const labels = { attacker: String(this.attacker), moment: String(moment) }, all = this.company && (await this.company.save(labels));
-        const point = all ? all.web : await this.cluster.save(this.machine, labels);
+        const labels = { attacker: String(this.attacker), moment: String(moment) }, all = this.company && (await this.company.save(labels)), one = !all && caught && (await this.cluster.caught(this.machine, labels, since));
+        const point = all ? all.web : one ? one.point : await this.cluster.save(this.machine, labels), behind = caught && (all ? Math.round(this.cluster.stoodAt - since) : one.behind);
         const ms = Math.round(performance.now() - from);
-        this.record.add({ kind: "saved", attacker: this.attacker, moment, why, point: point.id, ...(all ? { points: Object.fromEntries(Object.entries(all).map(([r, p]) => [r, p.id])) } : {}), ms });
-        this.say(`attacker ${this.attacker}: saved moment ${moment} in ${ms} ms, after: ${why}`);
+        this.record.add({ kind: "saved", attacker: this.attacker, moment, why, point: point.id, ...(all ? { points: Object.fromEntries(Object.entries(all).map(([r, p]) => [r, p.id])) } : {}), ...(caught ? { caught, during, behind } : {}), ms });
+        this.say(`attacker ${this.attacker}: saved moment ${moment} in ${ms} ms, ${caught ? `CAUGHT ${behind} ms after it was seen ${why}` : `after: ${why}`}`);
       } catch (e) {
         this.record.add({ kind: "not-saved", attacker: this.attacker, moment, why, error: e.message });
         this.say(`attacker ${this.attacker}: moment ${moment} NOT saved: ${e.message}`);
@@ -61,7 +70,7 @@ class Visit {
   }
   wrote() { this.#lastOutput = performance.now(); }
   async ran(command) {
-    this.record.add({ kind: "command", attacker: this.attacker, command });
+    this.record.add({ kind: "command", attacker: this.attacker, command }); this.#during = command; this.#met.clear();
     const from = performance.now(); this.wrote();
     while (performance.now() - this.#lastOutput < QUIET && performance.now() - from < LONGEST) await sleep(25);
     if (!this.over) await this.save(command); // after `exit` there is no computer left to save

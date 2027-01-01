@@ -57,24 +57,26 @@ function take(e) {
 function way(a) {
   const at = ["web"]; return a.items.map((e, i) => {
     if (e.kind === "saved" && at.length > 1 && /^\s*(exit|logout)\b/.test(e.why)) at.pop();
-    if (e.kind !== "moved") return e.kind === "tried" && e.computer ? e.computer : at.at(-1);
-    const typed = a.items.slice(i + 1).find((x) => x.kind === "saved")?.why.trim() ?? "";
+    if (e.kind !== "moved") return (e.caught ?? (e.kind === "tried" ? e : {})).computer ?? at.at(-1);
+    const typed = a.items.slice(i + 1).find((x) => x.kind === "saved" && !x.caught)?.why.trim() ?? "";
     if (e.from === at.at(-1) && /^ssh(\s+-[a-zA-Z]+(\s+[\w=./:-]+)?)*\s+[\w@.-]+$/.test(typed)) at.push(e.into);
     return at.at(-1);
   });
 }
 const place = (id, n) => { const a = attackers.get(id); return a?.moments[0]?.computers ? way(a)[a.items.findIndex((e) => e.kind === "saved" && e.moment === n)] ?? "web" : "web"; };
 const draws = (tag, props, ...kids) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in props) e.setAttribute(k, props[k]); e.append(...kids); return e; };
+/** When a moment is, in words. One caught in the act lies inside a command, not after it. */
+const when = (m) => (m.moment === 1 ? "just after logging in" : m.caught ? `while ${m.why}` : `after ${m.why}`), typed = (m) => (m.caught ? m.during ?? "" : m.why);
 function map(a) {
   const lanes = a.moments.some((m) => m.computers) ? ["web", "db", "backup"] : ["web"], n = a.items.length, on = way(a), high = (c) => ((Math.max(0, lanes.indexOf(c)) + 0.5) / lanes.length) * 100, left = (i) => (n < 2 ? 0 : (i / (n - 1)) * 100);
   document.querySelector(".map").style.setProperty("--lanes", lanes.length); $("computers").classList.toggle("alone", lanes.length === 1);
   for (const b of $("computers").querySelectorAll("button")) { b.hidden = !lanes.includes(b.dataset.computer); b.setAttribute("aria-pressed", b.dataset.computer === computer); if (b.dataset.computer === "web") b.lastElementChild.textContent = lanes.length > 1 ? "Website" : "Server"; }
-  $("ticks").replaceChildren(...a.items.map((e, i) => { if (e.kind === "moved") return ""; const t = el("i", { className: `tick ${e.kind}${e.moment === moment && e.kind === "saved" ? " here" : ""}`, title: e.kind === "saved" ? e.why : reach(e) }); t.style.left = left(i) + "%"; t.style.top = high(on[i]) + "%"; return t; }));
-  const at = a.items.findIndex((e) => e.kind === "saved" && e.moment === moment), line = (from, to) => { const p = []; let was; for (let i = from; i <= to; i++) { const e = a.items[i]; if (e.kind === "tried") continue; if (was !== undefined && on[i] !== was) p.push(`${left(i)},${high(was)}`); p.push(`${left(i)},${high((was = on[i]))}`); if (e.kind === "moved" && e.into !== was) p.push(`${left(i)},${high(e.into)}`, `${left(i)},${high(was)}`); } return p.join(" "); };
+  $("ticks").replaceChildren(...a.items.map((e, i) => { if (e.kind === "moved") return ""; const t = el("i", { className: `tick ${e.kind}${e.caught ? " caught" : ""}${e.moment === moment && e.kind === "saved" ? " here" : ""}`, title: e.kind === "saved" ? e.why : reach(e) }); t.style.left = left(i) + "%"; t.style.top = high(on[i]) + "%"; return t; }));
+  const at = a.items.findIndex((e) => e.kind === "saved" && e.moment === moment), line = (from, to) => { const p = []; let was; for (let i = from; i <= to; i++) { const e = a.items[i]; if (e.kind === "tried" || (e.caught && was !== undefined && on[i] !== was)) continue; if (was !== undefined && on[i] !== was) p.push(`${left(i)},${high(was)}`); p.push(`${left(i)},${high((was = on[i]))}`); if (e.kind === "moved" && e.into !== was) p.push(`${left(i)},${high(e.into)}`, `${left(i)},${high(was)}`); } return p.join(" "); };
   $("path").replaceChildren(draws("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none", "aria-hidden": "true" }, draws("defs", {}, draws("linearGradient", { id: "heat", gradientUnits: "userSpaceOnUse", x1: 0, y1: 0, x2: 100, y2: 0 }, draws("stop", { offset: 0, "stop-color": "#ffc46b" }), draws("stop", { offset: 1, "stop-color": "#ff6d8d" }))), ...lanes.map((c) => draws("line", { x1: -3, x2: 103, y1: high(c), y2: high(c) })), draws("polyline", { class: "ahead", points: line(Math.max(0, at), n - 1) }), draws("polyline", { points: line(0, Math.max(0, at)) })));
   const m = a.moments.find((x) => x.moment === moment), tape = $("tape");
   $("head").hidden = at < 0; $("head").style.left = left(Math.max(0, at)) + "%"; $("now").textContent = m ? clock(m.at) : "";
-  tape.setAttribute("aria-valuemax", a.moments.length); tape.setAttribute("aria-valuenow", moment ?? 1); tape.setAttribute("aria-valuetext", m ? `${clock(m.at)}, after ${m.why}` : "");
+  tape.setAttribute("aria-valuemax", a.moments.length); tape.setAttribute("aria-valuenow", moment ?? 1); tape.setAttribute("aria-valuetext", m ? `${clock(m.at)}, ${when(m)}` : "");
 }
 function draw() {
   if (!ready) return;
@@ -95,7 +97,7 @@ function draw() {
   $("steps").replaceChildren(...a.items.map((e) => {
     if (e.kind === "moved") return el("li", { className: "moved" }, el("span", { className: "t", textContent: clock(e.at) }), el("p", { textContent: moved(e) }));
     if (e.kind === "tried") return el("li", { className: "tried" }, el("span", { className: "t", textContent: clock(e.at) }), el("p", { textContent: reach(e) }));
-    const li = el("li", {}, el("button", { type: "button", onclick: () => go(e.moment) }, el("time", { textContent: clock(e.at) }), el("code", { textContent: e.moment === 1 ? "logged in" : e.why })));
+    const li = el("li", { className: e.caught ? "caught" : "" }, el("button", { type: "button", onclick: () => go(e.moment) }, el("time", { textContent: clock(e.at) }), e.caught ? el("span", { textContent: "Caught in the act" }) : el("code", { textContent: e.moment === 1 ? "logged in" : e.why })));
     li.setAttribute("aria-current", e.moment === moment && !result); return li;
   }));
   $("ifs-title").hidden = !a.ifs.length;
@@ -121,7 +123,7 @@ async function preview() {
   // Whatever was on the glass belongs to another moment: it goes before anything else happens.
   clear();
   if (!m) { $("mode").textContent = "Waiting for the first save"; $("after").textContent = ""; return note(""); }
-  $("after").textContent = m.moment === 1 ? "just after logging in" : `after ${m.why}`;
+  $("after").textContent = when(m);
   if (looking) { $("mode").textContent = `The disk${on}, read from outside`; return shelf(attackers.get(chosen).disks.get(`${moment}/${computer}`)); }
   if (memory) { $("mode").textContent = `The memory${on},`; return recall(attackers.get(chosen).memories.get(`${moment}/${computer}`)); }
   if (asking) { $("mode").textContent = all ? `What if, on ${called[computer]}` : "What if"; return compare(); }
@@ -155,7 +157,7 @@ function tab(name) {
   if (live) shut();
   looking = name === "disk"; asking = name === "if"; every = name === "every"; memory = name === "mem"; result = poll = undefined; previewed = undefined;
   if (memory) $("command").value = attackers.get(chosen).memories.get(`${moment}/${computer}`)?.word ?? "";
-  if (asking || every) { const m = attackers.get(chosen).moments.find((x) => x.moment === moment); $("command").value = asking && m.moment > 1 && !/^(ssh|exit|logout)\b/.test(m.why) ? m.why : ""; }
+  if (asking || every) { const m = attackers.get(chosen).moments.find((x) => x.moment === moment); $("command").value = asking && m.moment > 1 && !/^(ssh|exit|logout)\b/.test(typed(m)) ? typed(m) : ""; }
   draw(); if (asking || every || memory) $("command").focus(); if (looking) check(); if (memory && !attackers.get(chosen).memories.has(`${moment}/${computer}`)) remember();
 }
 for (const name of ["rec", "every", "disk", "mem", "if"]) $(name).onclick = () => tab(name);

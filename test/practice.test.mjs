@@ -196,6 +196,15 @@ test("a program that the kernel does not tell of is found in the bare memory, an
   assert.deepEqual(told, [["learn", "0f000000", "ffffffff84800000", "ffffffff84900000", "ffffffff84a00000"], `7 1 ${hex("/x")} ${hex("web")}\n`]); await assert.rejects(learn(cluster, copy, "nothing", []), /does not tell/);
 });
 
+test("a program that tries to get out is saved as it tries: once for each address and command, and never without end", async () => {
+  const { Visit } = await import("../src/receptionist.mjs"), record = new Record(mkdtempSync(join(tmpdir(), "rt-"))); let tell, n = 0;
+  const cluster = { save: async () => ({ id: `p${++n}` }), caught: async (_m, _l, since) => (assert.ok(since > 0), { point: { id: `p${++n}` }, behind: 7 }) }, v = new Visit({ cluster, record, say: () => {}, attacker: 1, machine: {}, guard: { tell: (f) => (tell = f) } }), cdn = { protocol: "dns", name: "cdn.example", to: "10.0.0.1", port: 53 };
+  tell(cdn); await v.settled(); assert.equal(record.moments(1).length, 0); // not before the first save, which is of an untouched copy
+  await v.save("logged in"); const run = v.ran("python3 up.py"); tell(cdn); tell(cdn); tell({ protocol: "tcp", to: "203.0.113.80", port: 80 }); await run;
+  const all = record.moments(1); assert.deepEqual(all.map((m) => m.why), ["logged in", "trying to reach cdn.example", "trying to reach 203.0.113.80, port 80", "python3 up.py"]); assert.deepEqual([all[1].caught.name, all[1].during, all[1].behind, all[3].caught], ["cdn.example", "python3 up.py", 7, undefined]);
+  for (let i = 0; i < 40; i++) tell({ protocol: "tcp", to: "203.0.113.9", port: i }); await v.settled(); assert.equal(record.moments(1).filter((m) => m.caught).length, 12);
+});
+
 test("an attack is compared with the very save it began from, and an older one is not called tampered with", async () => {
   const { startOf } = await import("../src/company.mjs"), pretend = await control({ exec: () => ({ output: "", code: 0 }) }), cluster = await Cluster.open(), start = await cluster.start(), record = new Record(mkdtempSync(join(tmpdir(), "rt-")));
   const m = (await cluster.copy(start, "attacker")).machine, other = await cluster.save(m, { attacker: "x", moment: "1" }); record.add({ kind: "arrived", attacker: 1, began: { one: other.id } }); record.add({ kind: "arrived", attacker: 2 });

@@ -40,7 +40,7 @@ The link carries the key: keep it to yourself. Stop the trap with Ctrl+C.
 function list() {
   const moments = record.moments();
   if (!moments.length) return console.log("Nothing saved yet.");
-  let last; for (const m of moments) { if (m.attacker !== last) console.log(`\nAttacker ${(last = m.attacker)}`); console.log(`  moment ${String(m.moment).padStart(2)}  ${m.at.slice(11, 19)}  ${m.why}`); }
+  let last; for (const m of moments) { if (m.attacker !== last) console.log(`\nAttacker ${(last = m.attacker)}`); console.log(`  moment ${String(m.moment).padStart(2)}  ${m.at.slice(11, 19)}  ${m.caught ? `caught in the act, ${m.why}` : m.why}`); }
   console.log(`\nOpen one:  ./rewind open <attacker> <moment>`);
 }
 async function open(attacker, moment, computer = "web") {
@@ -48,7 +48,7 @@ async function open(attacker, moment, computer = "web") {
   if (!m) throw new Error("no such moment; see ./rewind list");
   const cluster = await Cluster.open(), from = performance.now();
   const { machine, guard } = await cluster.copy(await cluster.point(m.points?.[computer] ?? m.point), "rewind", { attacker: String(m.attacker), moment: String(m.moment) });
-  console.log(`This is attacker ${m.attacker}'s computer just after: ${m.why}\n(rewound in ${Math.round(performance.now() - from)} ms; a copy, so nothing here changes the evidence. Type exit to leave.)\n`);
+  console.log(`This is attacker ${m.attacker}'s computer ${m.caught ? "while" : "just after:"} ${m.why}\n(rewound in ${Math.round(performance.now() - from)} ms; a copy, so nothing here changes the evidence. Type exit to leave.)\n`);
   const { stdin, stdout } = process, shell = await cluster.shell(machine, { columns: stdout.columns ?? 80, rows: stdout.rows ?? 24 });
   stdin.setRawMode?.(true); stdin.on("data", (b) => shell.write(b).catch(() => {}));
   stdout.on("resize", () => shell.resize({ columns: stdout.columns, rows: stdout.rows }).catch(() => {}));

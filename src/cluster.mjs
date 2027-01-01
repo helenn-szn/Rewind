@@ -108,12 +108,15 @@ export class Cluster {
     return mine;
   }
 
-  /** Holds machines still together while `f` runs, and always lets them go on. Gives what `f` gave; `lastHeld` is for how long, in ms. */
+  /** Holds machines still together while `f` runs, and always lets them go on. Gives what `f` gave; `lastHeld` is for how long, in ms, and `stoodAt` when the last of them stood still. */
   async held(machines, f) {
     const { machine } = this.client, began = performance.now();
-    try { await Promise.all(machines.map((m) => soon(() => machine.pause(m, { wait: true })))); return await f(); }
+    try { await Promise.all(machines.map((m) => soon(() => machine.pause(m, { wait: true })))); this.stoodAt = performance.now(); return await f(); }
     finally { await Promise.all(machines.map((m) => machine.resume(m, { wait: true }).catch((e) => { if (e.failure?.class !== "conflict") throw e; }))); this.lastHeld = performance.now() - began; }
   }
+  /** A save of the very moment something was told of, at `since`: the machine is held still first, and saved then. Gives the
+   *  save and how many ms after `since` the machine stood still. */
+  async caught(machine, labels, since) { const point = await this.held([machine], () => this.save(machine, labels)); return { point, behind: Math.round(this.stoodAt - since) }; }
   /** A save is whole or it is not there: what a failed one leaves in virtax is removed, and the failure is passed on. */
   async save(machine, labels) {
     const all = { app: TAG, role: "moment", ...labels };
