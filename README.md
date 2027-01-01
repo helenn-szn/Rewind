@@ -6,6 +6,8 @@
 
 So when the attack is over, you don't read about it in a log. **You open the hacked computers at the moment you want, still running, and try what would have happened next.**
 
+[![tests](https://github.com/helenn-szn/Rewind/actions/workflows/tests.yml/badge.svg)](https://github.com/helenn-szn/Rewind/actions/workflows/tests.yml)
+
 [What we saw](#what-we-saw) · [How it works](#how-it-works) · [What was hard](#what-was-hard) · [Run it](#run-it) · [Proof](docs/proof.md) · [Raw logs](docs/evidence/)
 
 ## What we saw
@@ -17,7 +19,7 @@ So when the attack is over, you don't read about it in a log. **You open the hac
 
 **Judging this?** These three are the ones to look at:
 
-1. **[A real attack over the internet.](docs/proof.md#attacked-over-the-internet)** One of us attacked it from his own laptop. All 12 moments were saved. His program tried twice to get out, and was stopped both times. The payments he deleted were back in a live copy of the company.
+1. **[An attack over the internet.](docs/proof.md#attacked-over-the-internet)** One of us played the attacker, from his own laptop. All 12 moments were saved. His program tried twice to get out, and was stopped both times. The payments he deleted were back in a live copy of the company.
 2. **[Three computers saved at one instant,](#three-computers-at-one-instant)** while payments run between them. All 5 copies went on without losing one. Saved one after another, they did not.
 3. **[A program that the kernel itself denies.](#a-hacked-computer-can-lie)** We made the kernel of a computer forget a program that runs on. Rewind read all of its memory from the server, asked the computer nothing, and found it.
 
@@ -39,7 +41,7 @@ All three computers run again from that moment, on a new network, with their pay
 
 ### Ask every moment
 
-Type one command, and Rewind runs it in a copy of every saved moment. Moments that answer the same are put together, so what is left is where the answer changed. *When did the payments disappear?* took 2.8 s over the 12 moments of the real attack.
+Type one command, and Rewind runs it in a copy of every saved moment. Moments that answer the same are put together, so what is left is where the answer changed. *When did the payments disappear?* took 2.8 s over the 12 moments of that attack.
 
 ![One question to six saved moments. The answer changed twice: a note appeared after one command and was gone after the next](docs/ask-every-moment.png)
 
@@ -51,7 +53,7 @@ The attacker swapped `ls` for one that leaves his file out. So we don't ask his 
 
 ### Search the memory
 
-Some things are on no disk at all. A program can start, delete its file and run on, with the stolen data in its memory. A save holds the memory too, so it is there. Rewind tells which programs have no file any more, which are hidden, and which ones hold a word you give it. In the real attack that took 0.7 s.
+Some things are on no disk at all. A program can start, delete its file and run on, with the stolen data in its memory. A save holds the memory too, so it is there. Rewind tells which programs have no file any more, which are hidden, and which ones hold a word you give it. In the attack over the internet that took 0.7 s.
 
 ![A program whose file was deleted is still running, and holds the stolen payments in its memory](docs/search-memory.png)
 
@@ -128,6 +130,7 @@ The first start prepares the computers, which takes a few minutes. Then it print
 | `./rewind up company guest` | For one person you invite over the internet: a strong password made for them, two at most at once, shut after 30 minutes |
 | `./rewind prove` | Prove that copies are the same, separate, shut in, cannot hide from us, and leave nothing behind |
 | `./rewind company` | Prove that three computers can be saved at one instant and go on together |
+| `./rewind rounds 100` | Play the whole attack of our demo 100 times, each in a company of its own, and write down every round, the ones that fail too |
 | `./rewind company new 5` | Make the company from nothing, five times |
 | `./rewind service` | Make the memory and disk tools a guest service of virtax. `service remove` takes it back |
 | `./rewind bench 20` | Measure it with 20 guarded copies at once |

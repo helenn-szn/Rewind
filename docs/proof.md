@@ -67,6 +67,8 @@ On 31 December the first making of the company, which is done once and then kept
 
 On 31 December 2026 one of us attacked it from his own laptop, over the internet, with `./rewind up company guest` and a raw port of boxd in front of it. Twelve moments of the whole company were saved in eight minutes. His program's two tries to get out were stopped, though he himself was connected from outside all along. Afterwards, all 12 moments were asked in 2.8 s when the payments disappeared, the company was live again in 549 ms with the payments back, the file he hid was found on the saved disk in 7.9 s, and the program that had deleted its own file was found in memory in 0.7 s.
 
+Our video shows a second attack, played the same way on 1 January 2027. That one has 11 moments.
+
 ## Measured
 
 On one boxd machine (16 vCPU, 32 GB, itself a virtual machine), virtax 0.1.25, 28 and 29 December 2026:

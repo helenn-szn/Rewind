@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// rewind up [company] [guest] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company [new [times]] | fresh | service [remove] | clean [--saves]
+// rewind up [company] [guest] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company [new [times]] | rounds [times] | fresh | service [remove] | clean [--saves]
 import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { hostname, release } from "node:os";
@@ -10,6 +10,7 @@ import { openDoor } from "./receptionist.mjs";
 import { openScreen } from "./web.mjs";
 import { prove } from "./prove.mjs";
 import { Company, builds, tryCompany } from "./company.mjs";
+import { rounds } from "./rounds.mjs";
 const directory = process.env.REWIND_DATA ?? "data", [what, ...rest] = process.argv.slice(2);
 const record = new Record(directory);
 
@@ -100,6 +101,12 @@ async function proof(asked) {
   process.exit(bad ? 1 : 0);
 }
 async function company() { const cluster = await Cluster.open(); let bad = 1; try { ({ bad } = rest[0] === "new" ? await builds({ cluster, times: Math.min(20, Math.max(1, Number(rest[1]) || 5)) }) : await tryCompany({ cluster })); } finally { await cluster.close(); } process.exit(bad ? 1 : 0); }
-const commands = { up, company, prove: () => proof(rest[0]), bench: () => bench(rest[0]), list, open: () => open(...rest), fresh, service, clean };
-if (!commands[what]) { console.log("usage: ./rewind up [company] [guest] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company [new [times]] | fresh | service [remove] | clean [--saves]"); process.exit(2); }
+/** The whole attack, again and again. */
+async function again(asked) {
+  const cluster = await Cluster.open(); let bad = 1;
+  try { ({ bad } = await rounds({ cluster, directory, times: Math.min(500, Math.max(1, Number(asked) || 10)) })); } finally { await cluster.close(); }
+  process.exit(bad ? 1 : 0);
+}
+const commands = { up, company, rounds: () => again(rest[0]), prove: () => proof(rest[0]), bench: () => bench(rest[0]), list, open: () => open(...rest), fresh, service, clean };
+if (!commands[what]) { console.log("usage: ./rewind up [company] [guest] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company [new [times]] | rounds [times] | fresh | service [remove] | clean [--saves]"); process.exit(2); }
 try { await commands[what](); } catch (e) { console.error(e.message, e.failure ? JSON.stringify(e.failure) : ""); process.exit(1); }

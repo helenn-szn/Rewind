@@ -1,0 +1,19 @@
+# The practice tests need no server: virtax's own pretend control plane keeps the books, and the small programs that
+# read memory and disks are built and run for real. The proof on real machines is in docs/evidence.
+name: tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  practice:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq clang gcc libbpf-dev libelf-dev zlib1g-dev linux-tools-generic
+      - run: npm ci --no-fund --no-audit
+      - name: Build the guard and the memory tools
+        run: guard/build.sh
+      - run: npm test

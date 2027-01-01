@@ -287,3 +287,34 @@ test("a report cannot be made to run what an attacker typed", async () => {
   record.add({ kind: "arrived", attacker: 1, from: "127.0.0.1" }); record.add({ kind: "saved", attacker: 1, moment: 1, why: "<script>alert(1)</script>" });
   const page = report(record, 1); assert.ok(!page.includes("<script>")); assert.match(page, /&#60;script&#62;/); assert.equal(report(record, 2), undefined);
 });
+
+test("the whole attack is played in rounds, and what does not hold is told with its reason", { timeout: 60000 }, async () => {
+  const { rounds } = await import("../src/rounds.mjs");
+  for (const broken of ["", "it got out", "saved too late", "not in memory", "payments torn", "save left", "no answer"]) {
+    const pretend = await control({ exec: () => ({ output: "", code: 0 }) }), cluster = await Cluster.open(), { client } = cluster; cluster.guarded = true; cluster.launch = async () => ({ exit: Promise.resolve() });
+    // The pretend virtax keeps the books; files and the guard's word are played here.
+    const files = new Map(), saved = new Map(), heard = new Map(), save = cluster.save.bind(cluster), remove = cluster.remove.bind(cluster); let hosts = new Map();
+    cluster.copy = async (p, _role, _labels, at = {}) => { const machine = await cluster.unguarded(p, at.network, at.name); files.set(machine.id, { ...(saved.get(p.id) ?? {}) }); return { machine, guard: { allow: async () => {}, forget() {}, tell: (f) => heard.set(machine.id, f) } }; };
+    cluster.save = async (m, l) => { const was = { ...files.get(m.id) }, p = await save(m, l); saved.set(p.id, was); return p; }; cluster.remove = (m) => remove(m);
+    client.machine.fs.write = async (m, path, b) => { files.get(m.id)[path] = new TextDecoder().decode(b); };
+    cluster.run = async (m, c, o) => {
+      const x = files.get(m.id), out = (t) => ({ code: 0, err: "", out: t ?? "" }), line = c[2] ?? "";
+      if (line.endsWith("mv /etc/.hosts /etc/hosts")) { hosts.set(m.id, o.input); return out(); } if (c[0] === "cat") return out(hosts.get(m.id));
+      if (c[3] === "ask") return out(JSON.stringify({ have: (x.n = (x.n ?? 0) + 90), sent: x.n, acked: x.n, links: 1, broken: broken === "payments torn" && x.past ? "payment 7 never came, 8 did" : "" }));
+      if (line.startsWith("setsid python3 /tmp/updater.py")) { if (broken === "no answer") return out(); x.said = broken === "it got out" ? "Update complete.\n" : "Already up to date.\n"; setTimeout(() => heard.get(m.id)({ protocol: "dns", name: "cdn.example", to: "10.0.0.1", port: 53 }), 5); return out(); }
+      if (line.startsWith("cat /tmp/said")) return out(x.said); if (line.startsWith("cat /root/.done")) return out(broken === "it got out" ? "sent" : "");
+      if (line.startsWith("rm /srv/database/payments.csv")) { for (const p of saved.values()) if (p["/srv/database/payments.csv"]) p.past = true; delete x["/srv/database/payments.csv"]; return out(); }
+      if (line.startsWith("cat /srv/database/payments.csv")) return out(x["/srv/database/payments.csv"]); return out();
+    };
+    const recall = async ({ to, word }) => ({ programs: word === "cdn.example" ? (broken === "saved too late" ? [] : [{ command: "python3 /tmp/updater.py", found: 1, why: [], holds: [word] }]) : broken === "not in memory" ? [{ command: "python3 /root/.sync", found: 0, why: ["script-gone"], holds: [] }] : [{ command: "python3 /root/.sync", found: 1, why: ["script-gone"], holds: [`1,${word}`] }] });
+    if (broken === "save left") { const drop = client.point.remove.bind(client.point); client.point.remove = async (p) => (p.labels?.moment === "after" ? undefined : drop(p)); }
+    const said = [], directory = mkdtempSync(join(tmpdir(), "rt-")), real = globalThis.setTimeout; if (broken === "no answer") globalThis.setTimeout = (f, ms, ...a) => real(f, ms === 30000 ? 20 : ms, ...a);
+    let got; try { got = await rounds({ cluster, times: broken === "no answer" ? 7 : 2, directory, recall, patience: 5, say: (l) => { said.push(l); if (process.env.V) console.log(broken, l); } }); } finally { globalThis.setTimeout = real; }
+    const text = said.join("\n"); assert.equal(readFileSync(join(directory, "rounds.txt"), "utf8").trim(), text.slice(text.indexOf("The whole attack")).trim());
+    const q = { "it got out": ["blocked", /nothing got out: no, the program said "Update complete/], "saved too late": ["caught", /no such program in the save/], "not in memory": ["held", /holds this round's word/], "payments torn": ["back", /payment 7 never came/], "save left": ["clean", /nothing left behind: no, point/] }[broken];
+    if (!broken) { assert.equal(got.bad, 0, text); assert.match(text, /2 of 2 rounds passed whole/); const left = await client.point.list(); assert.equal(left.length, 3); assert.equal((await client.machine.list()).length + (await client.network.list()).length, 0); }
+    else if (broken === "no answer") { assert.equal(got.bad, 7); assert.equal(got.all.length, 5); assert.match(text, /it stopped: its try to get out took longer/); assert.match(text, /the other 2 are not tried/); }
+    else { assert.equal(got.bad, 2, broken); assert.match(text, q[1]); for (const r of got.all) for (const [k, ok] of Object.entries(r.ok)) assert.equal(ok, k !== q[0], `${broken}: ${k}\n${text}`); }
+    await cluster.close(); await pretend.close();
+  }
+});

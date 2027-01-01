@@ -104,9 +104,9 @@ export class Company {
 }
 
 const ask = async (c) => Object.fromEntries(await Promise.all(names.map(async (r) => { const a = await c.run(r, ["python3", "-c", PROGRAM, "ask", r]); try { return [r, JSON.parse(a.out)]; } catch { throw new Error(`${r} gave no answer: ${(a.err || a.out).trim().split("\n").at(-1)}`); } })));
-const story = (s) => names.map((r) => s[r].broken).filter(Boolean).join("; "), count = (s) => names.map((r) => `${r} ${s[r].have}`).join(", ");
+export const story = (s) => names.map((r) => s[r].broken).filter(Boolean).join("; "), count = (s) => names.map((r) => `${r} ${s[r].have}`).join(", ");
 /** Whether payments come through to the last computer, and what the three say. */
-async function goesOn(c, seconds = 25) {
+export async function goesOn(c, seconds = 25) {
   const from = performance.now(), late = () => performance.now() - from > seconds * 1000; let first, s;
   while (!first) try { first = await ask(c); } catch (e) { if (late()) throw e; await sleep(250); }
   for (s = first; !late(); ) { await sleep(300); s = await ask(c); if (s.backup.have > first.backup.have + 100 && s.web.acked > first.web.acked + 100) return [true, s]; }
