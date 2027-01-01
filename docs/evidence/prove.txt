@@ -1,0 +1,62 @@
+$ ./rewind prove
+Building the guard...
+30.1 of 50 GiB of virtax's pool is free to use.
+
+1. 5 copies of one moment, all running at once
+  PASS  the same program goes on in every copy, with the same process number: process 11, 167 ms a copy
+  PASS  each has the secret that was only ever in its memory
+  PASS  each still holds open a file that was already deleted
+  PASS  a search of the save's memory finds the program that holds that secret: 19 MiB in 4476 ms
+  PASS  it was virtax's own guest service that looked, not a file we put there
+  PASS  and what was in its deleted file
+  PASS  and finds a word that is not there in no program
+
+2. A change in one is in no other
+  PASS  memory: each copy has its own change and no other's
+  PASS  disk: a file deleted in the first copy is still in the rest
+  PASS  the save itself did not change, nor did the machine it came from
+  PASS  two copies of the save's disk, one from before the machine wrote on and one from after, are the same: 4949 files compared
+  PASS  the disk of the next save has what was written
+
+3. No way out, and no way to each other
+  PASS  the test itself works: two machines put on ONE network do reach each other: open 2b7f63d2b06b15967a09a22c
+  PASS  virtax alone: a copy on its own network cannot reach them: blocked TimeoutError
+  PASS  virtax alone: nor the internet, nor look up a name
+  PASS  all 5 copies try each other, every way round: 20 tries, none got through
+  PASS  with our guard: a copy cannot reach another copy, an outsider, or the internet
+  PASS  and the guard told of each try: 9 tries told
+
+4. A save that goes wrong
+  PASS  a machine switched off during a save leaves a whole save or none: finished first
+  PASS  a save of a machine that is off is refused, not faked: the machine cannot do this in the phase it is in
+
+5. 100 saves of one machine, past virtax's 64 layers of memory
+  PASS  100 saves in a row: first ten 36 ms, last ten 40 ms, slowest 50 ms
+  Opening an old, a middle and the newest of them again...
+  PASS  old, middle and newest open as they were: 1, 51, 100
+
+6. An attacker who hides a file, against the saved disk read from outside
+  Hiding a file and reading the disk. This takes about ten seconds...
+  PASS  on the attacker's computer, the file is not listed: .bashrc .profile .python_history .ssh .wget-hsts
+  PASS  a clean machine finds it on the saved disk, with what it says: 4990 files read, 8.9 s in all
+  PASS  it is marked as hidden, and the changed ls is found too: hidden: /root/kept-secret.txt, /usr/bin/ls.real
+  PASS  nothing the attacker left alone is reported
+
+7. A program that tries to get out, saved as it tries
+  PASS  the machine stood still and was saved while the program still tried: 203.0.113.80, port 80: held 9 ms after the guard told of it
+  PASS  what it was about to send is in its memory: python3 /tmp/send.py
+  PASS  a save made after it had ended holds no such program
+
+8. An attacker who changes the kernel, compared from this server
+  PASS  an untouched copy has the kernel of the first save, to the last byte: 31 MB compared in 109 ms
+  PASS  its bare memory, read from here, shows the programs its kernel tells of, and no other: 1 programs, in 1024 MiB and 1263 ms
+  PASS  a kernel made to forget a program, with its code left as it was, no longer tells of it: process 13, and the kernel's code is the same
+  PASS  the program is found all the same, in the bare memory: /tmp/.kept 98765, its file deleted
+  PASS  root can load no kernel module, start no other kernel, and undo neither: shut shut shut shut
+  PASS  one that hooked a function of its kernel is found out, from its save, and the function named: 12 places: wake_up_new_task, ttwu_do_activate, try_to_wake_up, vfs_read...
+
+9. What is left behind
+  Removing 107 saves and all else...
+  PASS  nothing: made and removed 30 machines, 109 points, 29 networks, 146 disks
+
+36 of 36 passed. Kept in data/proof.md

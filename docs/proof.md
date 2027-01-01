@@ -18,7 +18,7 @@ Everything here was run on one boxd machine: 16 vCPU, 32 GB, itself a virtual ma
 8. A copy that no one touched must have the kernel of the first save, byte for byte. Root in it must fail to load a module, start another kernel, or undo either lock. A program that its kernel was made to forget must be found in its bare memory, and no other. After a function of its kernel is hooked and the machine saved, the save must be found out, with the function named.
 9. Every machine, disk, network and save it made must be gone.
 
-On our boxd machine, 1 January 2027: **36 of 36 passed**, with the guest service in use.
+On our boxd machine, 1 January 2027: **36 of 36 passed** ([log](evidence/prove.txt)), with the guest service in use.
 
 | Check | What we saw |
 | --- | --- |
@@ -31,13 +31,13 @@ On our boxd machine, 1 January 2027: **36 of 36 passed**, with the guest service
 | A copy on its own network, virtax alone | Timed out. No internet, no name lookups |
 | The same with the guard | Nothing got out, and all 9 tries were told |
 | Switching off during a save | The save was cut short and refused, and no half save was left. In a run before it, the save finished first and was whole |
-| 100 saves in a row | None refused. Median of the first ten 35 ms, of the last ten 34 ms, slowest 47 ms. The slowest in any of our runs was 168 ms |
+| 100 saves in a row | None refused. Median of the first ten 36 ms, of the last ten 40 ms, slowest 50 ms. The slowest in any of our runs was 168 ms |
 | Moments 1, 51 and 100, opened again | Each as it was |
 | A hidden file | Not listed on the attacker's computer. Found on the saved disk with its contents, and marked as hidden. The whole check took 8.9 s |
-| A program that tries to get out | The machine stood still 10 ms after the guard told of it. The program was in the save, and what it was to send was in its memory |
+| A program that tries to get out | The machine stood still 9 ms after the guard told of it. The program was in the save, and what it was to send was in its memory |
 | A save made after that program had ended | Holds no such program |
-| The kernel of a copy no one touched | The same as in the first save, 31 MB compared in 74 ms |
-| All the memory of that copy, read from the server | Shows the program its kernel tells of, and no other. 1,024 MiB in 1.1 s |
+| The kernel of a copy no one touched | The same as in the first save, 31 MB compared in 109 ms |
+| All the memory of that copy, read from the server | Shows the program its kernel tells of, and no other. 1,024 MiB in 1.3 s |
 | A kernel made to forget a program | It no longer told of it, and its code was the same to the last byte |
 | That program, looked for in the bare memory | Found, with its command, and that its file was deleted |
 | Root tries a module, another kernel, and to undo either lock | All four refused |
@@ -48,20 +48,20 @@ On our boxd machine, 1 January 2027: **36 of 36 passed**, with the guest service
 
 ## The company
 
-`./rewind company` tries it on real machines. On our boxd machine, 31 December 2026: **10 of 10 passed**.
+`./rewind company` tries it on real machines. On our boxd machine, 1 January 2027: **10 of 10 passed** ([log](evidence/company.txt)).
 
 | Check | What we saw |
 | --- | --- |
-| Five saves while payments went on | Held still for 55 to 120 ms. No payment lost |
-| Five copies of the company | In each, the three agreed and payments went on. 571 to 610 ms for three machines |
-| The same, saved one after another (the control) | Torn: the database had confirmed payment 28,682 and had only 28,283 |
+| Five saves while payments went on | Held still for 67 to 81 ms. No payment lost |
+| Five copies of the company | In each, the three agreed and payments went on. 569 to 646 ms for three machines |
+| The same, saved one after another (the control) | Torn: the database had confirmed payment 27,781 and had only 27,381 |
 | One company reaching another | Timed out |
 | Going from the website to the database | Let through and told. From there the internet was still stopped, and told |
 | A file left on the database, then deleted | There again in the rewound company |
 
 Each attacker then takes three machines, so our server holds about nine at once.
 
-That day the first making of the company, which is done once and then kept, failed two times out of three before it worked: the database never reached the backup. Rewind now writes the computers' address lists in one step, checks them, and tries again. `./rewind company new 5` makes a company from nothing five times and counts what does not work at the first try: on 1 January 2027 **all 5 worked at the first try**, in 12 s each ([log](evidence/company-new.txt)).
+On 31 December the first making of the company, which is done once and then kept, failed two times out of three before it worked: the database never reached the backup. Rewind now writes the computers' address lists in one step, checks them, and tries again. `./rewind company new 5` makes a company from nothing five times and counts what does not work at the first try: on 1 January 2027 **all 5 worked at the first try**, in 12 s each ([log](evidence/company-new.txt)).
 
 ## Attacked over the internet
 

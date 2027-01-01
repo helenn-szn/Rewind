@@ -1,3 +1,7 @@
 # What the tests printed
 
-- [company-new.txt](company-new.txt): the company made from nothing, five times, 1 January 2027.
+On our server, 1 January 2027, with virtax 0.1.25 on one boxd machine (16 vCPU, 32 GB).
+
+- [prove.txt](prove.txt): `./rewind prove`, 36 of 36
+- [company.txt](company.txt): `./rewind company`, 10 of 10
+- [company-new.txt](company-new.txt): `./rewind company new 5`, the company made from nothing, five times of five

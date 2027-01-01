@@ -1,0 +1,25 @@
+$ ./rewind company
+
+1. A company of three computers, taking payments
+  PASS  payments go from web to db to backup: web 2128, db 2084, backup 2126
+
+2. Saved together, 5 times, while payments go on
+  PASS  the company itself goes on and lost no payment: held still for 81, 73, 77, 73, 67 ms. web 5444, db 5445, backup 5462
+
+3. Copies of the whole company
+  PASS  in every copy the three agree, and payments go on: 5 of 5, a company in 585, 646, 582, 605, 569 ms
+
+4. The same without holding them still, to see that the check can fail
+  PASS  saved one after another, the three do not agree: db had confirmed payment 27781, and has only 27381; payment 27382 never came, 27782 did; payment 26980 never came, 27380 did
+
+5. One company cannot reach another
+  PASS  a copy reaches its own db, and not the first company's: own open, the other blocked TimeoutError
+
+6. An attacker who goes from one computer to the next
+  PASS  the key on the website opens the database: pay-db-01
+  PASS  from the database there is still no way to the internet
+  PASS  the guard told who went where: web to db, port 22
+  PASS  and stopped the database on its way out
+  PASS  in the rewound company, what they left on the database is there again: there: mine, in the first company: deleted
+
+All passed. Nothing is left behind.

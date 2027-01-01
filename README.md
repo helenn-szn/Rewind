@@ -6,7 +6,7 @@
 
 So when the attack is over, you don't read about it in a log. **You open the hacked computers at the moment you want, still running, and try what would have happened next.**
 
-[What we saw](#what-we-saw) · [How it works](#how-it-works) · [What was hard](#what-was-hard) · [Run it](#run-it) · [Proof](docs/proof.md)
+[What we saw](#what-we-saw) · [How it works](#how-it-works) · [What was hard](#what-was-hard) · [Run it](#run-it) · [Proof](docs/proof.md) · [Raw logs](docs/evidence/)
 
 ## What we saw
 
@@ -67,7 +67,7 @@ One moment is opened twice, and the same command runs in both: once with no inte
 
 virtax saves one machine at a time. But a company is not three machines. It is three machines in the middle of talking to each other. Save them one by one, and the website remembers payments the database has never heard of.
 
-![Saved together, the three computers stop at the same payment. Saved one after another, the website was told that payment 28,682 is safe, but the save of the database ends at 28,283](docs/saved-together.svg)
+![Saved together, the three computers stop at the same payment. Saved one after another, the website was told that payment 27,781 is safe, but the save of the database ends at 27,381](docs/saved-together.svg)
 
 Rewind pauses all three, saves them, and lets them go on together. To know that this works, numbered payments run between them the whole time, and every copy is checked for one that is missing. The same check must fail when the three are saved one after another, and it does.
 
@@ -91,7 +91,7 @@ Then we made a kernel forget a program, by changing 8-byte links in its memory. 
 
 ### Caught in the act
 
-A program that steals can be over in a second. Save the computer after the command, and the program is gone, and so is what it was about to send. But to send anything, it has to come past our guard, and then it waits for an answer that never comes. So the guard's word is what sets off the save. On our server one computer stood still **10 ms** later, and a whole company 13 ms. The program was in that save, with what it was about to send in its memory. A save made after it had ended held no trace of it running.
+A program that steals can be over in a second. Save the computer after the command, and the program is gone, and so is what it was about to send. But to send anything, it has to come past our guard, and then it waits for an answer that never comes. So the guard's word is what sets off the save. On our server one computer stood still **9 ms** later, and a whole company 13 ms. The program was in that save, with what it was about to send in its memory. A save made after it had ended held no trace of it running.
 
 ### The guard has to come first
 
@@ -147,7 +147,7 @@ The first start prepares the computers, which takes a few minutes. Then it print
 | A private copy, running | 76 to 96 ms |
 | Saving a running machine | 43 to 97 ms |
 | Going back to an old moment, ready to use | 104 to 149 ms |
-| A whole company of three, back alive | 571 to 610 ms |
+| A whole company of three, back alive | 569 to 646 ms |
 | Memory each of 20 copies really took | about 22 MiB, of 1 GiB |
 
 [All the measurements](docs/proof.md#measured)

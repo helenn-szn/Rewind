@@ -141,7 +141,7 @@ def shape():
 
 
 def together():
-    T = 8.0; f = Film(1280, 420, T, "Saved together, the three computers stop at the same payment. Saved one after another, the website was told that payment 28,682 is safe, but the save of the database ends at 28,283.", 6)
+    T = 8.0; f = Film(1280, 420, T, "Saved together, the three computers stop at the same payment. Saved one after another, the website was told that payment 27,781 is safe, but the save of the database ends at 27,381.", 6)
     f.add(f'<rect width="1280" height="420" rx="28" fill="{BACK}"/>')
     for side, (x0, name, c, cuts) in enumerate(((40, "Saved together", LIVE, (330, 330, 330)), (652, "Saved one after another", HOT, (410, 330, 250)))):
         pane(f, x0, 40, 588, 340); f.text(x0 + 28, 84, name, 25, c, 600, track=-.4)
@@ -151,7 +151,7 @@ def together():
             f.add(f'<g class="{f.seen(at, T - .3)}"><rect x="{x0 + 150}" y="{y - 9}" width="{cut - 120}" height="18" rx="6" fill="{SAVE}"/><path d="M{x0 + 30 + cut} {y - 23}V{y + 23}" stroke="#fff" stroke-width="4" stroke-linecap="round"/></g>')
         f.add(f'<g class="{f.seen(2.5 if side == 0 else 4.3, T - .3)}">')
         if side: f.add(f'<path d="M{x0 + 30 + cuts[0]} 140L{x0 + 30 + cuts[1]} 196L{x0 + 30 + cuts[2]} 252" fill="none" stroke="{HOT}" stroke-width="3" stroke-dasharray="5 6"/>')
-        f.text(x0 + 28, 318, "All three stop at the same instant." if side == 0 else "The website was told that payment 28,682 is safe.", 20, TEXT, 600); f.text(x0 + 28, 348, "All 5 copies went on, and no payment was lost." if side == 0 else "The database it was saved with ends at 28,283.", 20, SOFT); f.add("</g>")
+        f.text(x0 + 28, 318, "All three stop at the same instant." if side == 0 else "The website was told that payment 27,781 is safe.", 20, TEXT, 600); f.text(x0 + 28, 348, "All 5 copies went on, and no payment was lost." if side == 0 else "The database it was saved with ends at 27,381.", 20, SOFT); f.add("</g>")
     f.write("saved-together.svg")
 
 
