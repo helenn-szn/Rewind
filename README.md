@@ -12,14 +12,14 @@ So when the attack is over, you don't read about it in a log. **You open the hac
 
 | | | | |
 | :---: | :---: | :---: | :---: |
-| **549 ms** | **0** | **0.7 s** | **30 of 30** |
-| to bring three hacked computers back to life | programs that got out, in an attack over the internet | to find a program that had deleted its own file | checks passed on real machines |
+| **549 ms** | **0** | **1** | **33 of 33** |
+| to bring three hacked computers back to life | programs that got out, in an attack over the internet | program hidden by the kernel itself, and found | checks passed on real machines |
 
 **Judging this?** These three are the ones to look at:
 
 1. **[A real attack over the internet.](docs/proof.md#attacked-over-the-internet)** One of us attacked it from his own laptop. All 12 moments were saved. His program tried twice to get out, and was stopped both times. The payments he deleted were back in a live copy of the company.
 2. **[Three computers saved at one instant,](#three-computers-at-one-instant)** while payments run between them. All 5 copies went on without losing one. Saved one after another, they did not.
-3. **[A program that is on no disk.](#search-the-memory)** It deleted its own file and ran on. Rewind found it in the saved memory, with the stolen payments it was holding.
+3. **[A program that the kernel itself denies.](#a-hacked-computer-can-lie)** We made the kernel of a computer forget a program that runs on. Rewind read all of its memory from the server, asked the computer nothing, and found it.
 
 ## How it works
 
@@ -50,7 +50,7 @@ The attacker swapped `ls` for one that leaves his file out. So we don't ask his 
 
 ### Search the memory
 
-Some things are on no disk at all. A program can start, delete its file and run on, with the stolen data in its memory. A save holds the memory too, so it is there. Rewind tells which programs have no file any more, which are hidden from the computer's own list, and which ones hold a word you give it.
+Some things are on no disk at all. A program can start, delete its file and run on, with the stolen data in its memory. A save holds the memory too, so it is there. Rewind tells which programs have no file any more, which are hidden, and which ones hold a word you give it. In the real attack that took 0.7 s.
 
 ![A program whose file was deleted is still running, and holds the stolen payments in its memory](docs/search-memory.png)
 
@@ -76,7 +76,17 @@ What a program has just written is often still in memory, and not on the disk ye
 
 ### A hacked computer can lie
 
-Any tool inside it may have been changed, so ours are brought along and ask the kernel. But root can change a kernel too. So Rewind reads the kernel from the server, out of the memory virtax holds for the machine, and compares 31 MB of it with the one from before he came. Nothing runs in the machine for that. When we hooked one function on purpose, it was found and named: `vfs_read`.
+Any tool inside it may have been changed, so we bring our own, and they ask the kernel. But root can change a kernel too. So Rewind goes around it, and reads the memory that virtax holds for the machine from the server. Nothing runs in the machine for that, and it is not asked anything.
+
+![The computer's own kernel tells of three programs. Rewind reads all of its memory from the server and finds four. The fourth was hidden by the kernel](docs/bare-memory.svg)
+
+*A drawing. The hidden program is the one from our test.*
+
+**Is it still the same kernel?** 31 MB of its code and fixed data are compared with those from before the attacker came, to the last byte. When we hooked one function on purpose, it was found and named: `vfs_read`.
+
+**What really runs?** A kernel can lie with its code untouched, by changing its own lists. So we follow no list at all. All of the memory is looked through for whatever has the shape of a running program. And virtax's kernel says nothing about how it lays things out, so Rewind learns that shape itself, from a copy of the company that no attacker has been in: where a program keeps its number, its name, its file and its words.
+
+Then we made a kernel forget a program, by changing 8-byte links in its memory. Its code was the same to the last byte. It said there was no such program. Rewind found it, with its command, and saw that its file had been deleted. [How that works](docs/how-it-works.md#what-really-runs)
 
 ### The guard has to come first
 
@@ -111,7 +121,7 @@ The first start prepares the computers, which takes a few minutes. Then it print
 | `./rewind up` | Set the trap, with one computer for each attacker |
 | `./rewind up company` | The same, with a company of three |
 | `./rewind up company guest` | For one person you invite over the internet: a strong password made for them, two at most at once, shut after 30 minutes |
-| `./rewind prove` | Prove that copies are the same, separate, shut in, and leave nothing behind |
+| `./rewind prove` | Prove that copies are the same, separate, shut in, cannot hide from us, and leave nothing behind |
 | `./rewind company` | Prove that three computers can be saved at one instant and go on together |
 | `./rewind company new 5` | Make the company from nothing, five times |
 | `./rewind service` | Make the memory and disk tools a guest service of virtax. `service remove` takes it back |
@@ -121,7 +131,7 @@ The first start prepares the computers, which takes a few minutes. Then it print
 | `./rewind fresh` | Remove the saves of all attacks so far, and begin again with attacker 1 |
 | `./rewind clean --saves` | Remove every machine and save Rewind made |
 
-`npm test` needs no server. It runs the same code against virtax's pretend control plane, and against machines that are broken on purpose.
+`npm test` needs no server. `test/emulator/run.py` runs virtax's guest kernel in an emulator and reads programs out of its memory. It runs the same code against virtax's pretend control plane, and against machines that are broken on purpose.
 
 </details>
 

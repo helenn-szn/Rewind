@@ -22,6 +22,17 @@ Both checks ask the kernel of a copy, and root can change a kernel. So it is not
 
 On our server, copies of the first save and copies after an attack had no byte that differed. After one function was hooked on purpose (`vfs_read`, with a kprobe, which needs no module), it was found and named. Then Rewind says so above all else it shows, because what that computer tells about itself is worth nothing. It is done with each disk check and each memory search ([`src/kernel.mjs`](../src/kernel.mjs)).
 
+#### What really runs
+
+A kernel's code can be untouched and its lists still changed: take a program out of the table of process numbers, and no tool that asks the kernel sees it, while it runs on. So [`guard/programs.c`](../guard/programs.c) asks for no list and follows none.
+
+- **It learns.** virtax's guest kernel is built without any description of its structures (no BTF, no debug data). Rewind opens a copy of the first save, in which no attacker has been, and knows what runs there. From that it works out where a program's number, its first thread, its memory, its file and its words are kept: the one way through the memory that gives every known program its own. This takes a fraction of a second, and is not tied to one version of the kernel.
+- **It looks.** The copy is held still, and all of its memory is read from the server. Every place that has the shape of a running program is taken: it has memory of its own, and points to a first thread that points to itself and has the same number. So a program is found whether or not any list has it, and also when its first thread has ended.
+- **It reads on** from there: through the program's own page tables to the words it was started with, and through the names of directories to its file, and whether that was deleted.
+- **It compares** that with what the copy's kernel tells. What is missing there is looked for a second time on both sides, so that a program which has just begun or ended is not taken for a hidden one.
+
+[`test/emulator/run.py`](../test/emulator/run.py) tries this on virtax's guest kernel in an emulator, with programs that hide in different ways. On our server it reads 1,024 MiB, and the whole comparison takes 1.8 s.
+
 And before the first save, the machine is locked: from then on not even root can load a kernel module or start another kernel in it.
 
 ### As a part of virtax

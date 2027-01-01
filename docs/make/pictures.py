@@ -155,4 +155,32 @@ def together():
     f.write("saved-together.svg")
 
 
-attack(); shape(); together()
+def memory():
+    import random
+    T = 10.0; f = Film(1280, 560, T, "The computer's own kernel tells of three programs. Rewind reads all of its memory from the server and finds four. The fourth was hidden by the kernel.", 8); r = random.Random(7)
+    f.add(f'<rect width="1280" height="560" rx="28" fill="{BACK}"/>'); pane(f, 40, 40, 400, 480); pane(f, 464, 40, 776, 480)
+    f.text(68, 84, "What the computer says", 24, TEXT, 600, track=-.4); f.text(68, 112, "asked from inside", 17, SOFT)
+    names = [("python3 payments", 11), ("sshd", 27), ("sleep infinity", 5)]
+    for i, (n, _) in enumerate(names): y = 150 + i * 62; f.add(f'<rect x="64" y="{y}" width="352" height="48" rx="12" fill="{LIFT}"/><circle cx="88" cy="{y + 24}" r="5" fill="{SAVE}"/>'); f.text(106, y + 31, n, 18, TEXT, mono=True)
+    f.add(f'<rect x="64" y="336" width="352" height="48" rx="12" fill="none" stroke="{LINE}" stroke-width="2" stroke-dasharray="5 6"/>'); f.text(240, 366, "nothing else runs here", 17, "#5c6579", anchor="middle")
+    f.text(492, 84, "What its memory shows", 24, TEXT, 600, track=-.4); f.text(492, 112, "all 1,024 MiB, read from the server", 17, SOFT)
+    W, H, X, Y = 52, 17, 492, 138; cell = 13.9; start, end = .8, 5.2; cols = {}
+    ghost = (37, 9); at = {(12, 4): SAVE, (23, 12): SAVE, (44, 3): SAVE, ghost: HOT}
+    for c in range(W):
+        for q in range(H): cols.setdefault(c, []).append((q, r.choice([.10, .16, .16, .24, .34])))
+    f.add("".join(f'<rect x="{X + c * cell:.1f}" y="{Y + q * cell:.1f}" width="10.500" height="10.500" rx="2.500" fill="{SOFT}" fill-opacity="{o}"/>' for c, v in cols.items() for q, o in v))
+    beam = f.key([(0, "translateX(0px)"), (start, "translateX(0px)"), (end, f"translateX({W * cell:.0f}px)"), (T, f"translateX({W * cell:.0f}px)")], "transform"); show = f.key([(0, 0), (start - .2, 0), (start, 1), (end, 1), (end + .2, 0), (T, 0)], "opacity")
+    f.add(f'<defs><linearGradient id="b"><stop stop-color="{LIVE}" stop-opacity="0"/><stop offset="1" stop-color="{LIVE}" stop-opacity=".35"/></linearGradient></defs><g class="{show}"><g class="{beam}"><rect x="{X - 90}" y="{Y - 6}" width="90" height="{H * cell + 8:.0f}" fill="url(#b)"/><path d="M{X} {Y - 6}V{Y + H * cell + 2:.0f}" stroke="{LIVE}" stroke-width="3"/></g></g>')
+    for (c, q), color in at.items():
+        t = start + (end - start) * c / W; x, y = X + c * cell, Y + q * cell
+        f.add(f'<g class="{f.seen(t, T - .25, .1)}"><rect x="{x - 1:.1f}" y="{y - 1:.1f}" width="{cell * 2 - 1:.1f}" height="{cell * 2 - 1:.1f}" rx="5" fill="{color}"/></g>')
+        if color == HOT:
+            p = f.key([(0, "scale(1)"), (t, "scale(1)"), (t + .8, "scale(3.4)"), (t + .81, "scale(1)"), (T, "scale(1)")], "transform"); o = f.key([(0, 0), (t - .01, 0), (t, .9), (t + .8, 0), (T, 0)], "opacity")
+            f.add(f'<g transform="translate({x + 13:.1f} {y + 13:.1f})" class="{o}"><circle r="16" fill="none" stroke="{HOT}" stroke-width="2.500" class="{p}"/></g>')
+    found = f.seen(5.4, T - .25, .25)
+    f.add(f'<g class="{found}"><rect x="492" y="398" width="720" height="98" rx="16" fill="#3a1d29" stroke="{HOT}" stroke-opacity=".5"/>'); f.text(516, 434, "1 program runs here that the kernel does not tell of", 21, TEXT, 600, track=-.3); f.text(516, 470, "/tmp/.kept 98765", 18, HOT, mono=True); f.text(1188, 470, "its file was deleted", 17, SOFT, anchor="end"); f.add("</g>")
+    f.text(68, 434, "Its kernel was made to forget", 18, SOFT); f.text(68, 459, "one program, which runs on.", 18, SOFT); f.text(68, 491, "Its code is unchanged.", 18, SOFT)
+    f.write("bare-memory.svg")
+
+
+attack(); shape(); together(); memory()
