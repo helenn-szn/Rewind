@@ -126,7 +126,7 @@ def shape():
         b = .6 + 3 * k; p = f.key([(0, "translateX(0px)"), (b, "translateX(0px)"), (b + .7, "translateX(58px)"), (b + 1, "translateX(44px)"), (T, "translateX(44px)")], "transform"); o = f.key([(0, 0), (b, 0), (b + .1, 1), (b + 1, 1), (b + 1.3, 0), (T, 0)], "opacity")
         f.add(f'<g class="{o}"><circle cx="900" cy="234" r="8" fill="{HOT}" class="{p}"/></g>')
     w = f.key([(0, .45)] + [q for k in range(3) for q in ((1.25 + 3 * k, .45), (1.35 + 3 * k, 1), (2.6 + 3 * k, .45))] + [(T, .45)], "opacity"); f.add(f'<g class="{w}">'); f.text(1006, 262, "Stopped, and written down", 18, HOT, 600); f.add("</g>")
-    f.add(f'<path d="M624 322V372" stroke="{SAVE}" stroke-width="2"/>'); f.text(642, 353, "after every command, all three at one instant", 18, SAVE, 500)
+    f.add(f'<path d="M624 322V372" stroke="{SAVE}" stroke-width="2"/>'); f.text(642, 353, "after every command and every try to get out, all three at one instant", 18, SAVE, 500)
     pane(f, 40, 378, 1200, 118); f.text(68, 428, "Saved moments", 24, TEXT, 600, track=-.4); f.text(68, 456, "memory, programs and disks", 17, SOFT)
     for i in range(9):
         x = 330 + i * 98; c = f.seen(.3 + i * .55, T, .25) if i else f.seen(0, T); g = f.key([(0, "translateY(-26px)"), (.3 + i * .55, "translateY(-26px)"), (.6 + i * .55, "translateY(0px)"), (T, "translateY(0px)")], "transform", "ease-out")

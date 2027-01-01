@@ -31,7 +31,7 @@ A kernel's code can be untouched and its lists still changed: take a program out
 - **It reads on** from there: through the program's own page tables to the words it was started with, and through the names of directories to its file, and whether that was deleted.
 - **It compares** that with what the copy's kernel tells. What is missing there is looked for a second time on both sides, so that a program which has just begun or ended is not taken for a hidden one.
 
-[`test/emulator/run.py`](../test/emulator/run.py) tries this on virtax's guest kernel in an emulator, with programs that hide in different ways. On our server it reads 1,024 MiB, and the whole comparison takes 1.8 s.
+[`test/emulator/run.py`](../test/emulator/run.py) tries this on virtax's guest kernel in an emulator, with programs that hide in different ways. On our server it reads 1,024 MiB, and the whole comparison takes 1.1 to 1.8 s.
 
 And before the first save, the machine is locked: from then on not even root can load a kernel module or start another kernel in it.
 
@@ -48,6 +48,10 @@ The command builds a small image, gives it out from this server for as long as v
 After every command all three are paused, saved and let go together, so a moment is the whole company at one instant. *Open the company* brings all three back alive, on a new network and at new addresses, still at work, and the terminal can go from one to another.
 
 [What we saw when we tried it](proof.md#the-company).
+
+## Caught in the act
+
+The guard tells of each try as it drops it. Rewind then holds the machine still, or all three of a company, and saves it as it stands: the program is still there, waiting. An address is caught once for each command, and at most twelve such saves are made of one attacker, so nobody can fill the server with them. What is told and what is saved are two steps, so the program may have run on for some milliseconds in between: each such moment keeps how many ([`src/receptionist.mjs`](../src/receptionist.mjs)).
 
 ## Who stops a packet
 

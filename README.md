@@ -2,7 +2,7 @@
   <img src="docs/rewind.svg" alt="Rewind. An attacker signs in, runs a program, goes on to the database, steals the payments and deletes them. Each command is saved as a moment. Then Rewind goes back to moment 4, and the same company is alive again with the payments in it.">
 </h1>
 
-**Rewind is a fake company that lets attackers in.** Each one gets a private copy of it, running on [virtax](https://github.com/boxd-sh/virtax). After every command the whole company is saved: the memory, the running programs and the disks of three computers, at one instant.
+**Rewind is a fake company that lets attackers in.** Each one gets a private copy of it, running on [virtax](https://github.com/boxd-sh/virtax). After every command, and the moment a program tries to get out, the whole company is saved: the memory, the running programs and the disks of three computers, at one instant.
 
 So when the attack is over, you don't read about it in a log. **You open the hacked computers at the moment you want, still running, and try what would have happened next.**
 
@@ -12,7 +12,7 @@ So when the attack is over, you don't read about it in a log. **You open the hac
 
 | | | | |
 | :---: | :---: | :---: | :---: |
-| **549 ms** | **0** | **1** | **33 of 33** |
+| **549 ms** | **0** | **1** | **36 of 36** |
 | to bring three hacked computers back to life | programs that got out, in an attack over the internet | program hidden by the kernel itself, and found | checks passed on real machines |
 
 **Judging this?** These three are the ones to look at:
@@ -23,12 +23,13 @@ So when the attack is over, you don't read about it in a log. **You open the hac
 
 ## How it works
 
-![The attacker comes in over SSH to a private copy of a website, a database and a backup. A guard on the server stops all that tries to leave. After every command the three computers are saved at one instant. Any saved moment can be opened, asked, checked, searched, or run two ways](docs/how-it-fits.svg)
+![The attacker comes in over SSH to a private copy of a website, a database and a backup. A guard on the server stops all that tries to leave. After every command and every try to get out the three computers are saved at one instant. Any saved moment can be opened, asked, checked, searched, or run two ways](docs/how-it-fits.svg)
 
 1. **The attacker signs in** over SSH with a weak password. His copy is forked from computers that are already running, so a machine is ready in about a tenth of a second, and he shares it with nobody.
 2. **He does what he came for.** A key left on the website opens the database. The guard lets him move inside the company, and writes down every step.
 3. **Nothing gets out.** An eBPF program on the server, where he cannot reach it, stops every packet that tries to leave, and tells where it was going.
 4. **Each command becomes a moment.** All three computers stand still for about 70 ms, are saved, and go on.
+5. **Each try to get out becomes one too.** The computers are saved while the program still waits for its answer. After the command it may be gone.
 
 Then it is your turn. Here is what you can do with a moment.
 
@@ -87,6 +88,10 @@ Any tool inside it may have been changed, so we bring our own, and they ask the 
 **What really runs?** A kernel can lie with its code untouched, by changing its own lists. So we follow no list at all. All of the memory is looked through for whatever has the shape of a running program. And virtax's kernel says nothing about how it lays things out, so Rewind learns that shape itself, from a copy of the company that no attacker has been in: where a program keeps its number, its name, its file and its words.
 
 Then we made a kernel forget a program, by changing 8-byte links in its memory. Its code was the same to the last byte. It said there was no such program. Rewind found it, with its command, and saw that its file had been deleted. [How that works](docs/how-it-works.md#what-really-runs)
+
+### Caught in the act
+
+A program that steals can be over in a second. Save the computer after the command, and the program is gone, and so is what it was about to send. But to send anything, it has to come past our guard, and then it waits for an answer that never comes. So the guard's word is what sets off the save. On our server the computer stood still **10 ms** later. The program was in that save, with what it was about to send in its memory. A save made after it had ended held no trace of it running.
 
 ### The guard has to come first
 
@@ -156,7 +161,7 @@ All of the code here was written during the hackathon, from 28 December 2026, by
 ## Good to know
 
 - **Every command is a moment you can go back to.** The save holds the whole computer, so what a program leaves running, in memory or on the disk is in it too.
-- **We don't take the attacker's word for it.** *Check the disk* and *Search the memory* bring tools of their own, and the kernel is compared from the server.
+- **We don't take the attacker's word for it.** *Check the disk* and *Search the memory* bring tools of their own, and the bare memory is read from the server.
 - **Invite people you know.** `./rewind up company guest` makes a strong password for one guest and shuts after 30 minutes. The trap is built for that, and not yet for strangers.
 
 [The full limits](docs/limits.md)

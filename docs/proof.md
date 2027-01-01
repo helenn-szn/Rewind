@@ -14,10 +14,11 @@ Everything here was run on one boxd machine: 16 vCPU, 32 GB, itself a virtual ma
 4. A machine is told to switch off while a save of it is under way. The save must be whole or not there.
 5. One machine is saved 100 times, past virtax's 64 layers, and an old, a middle and the newest save are opened again.
 6. An attacker hides a file by swapping `ls` for one that leaves it out. On their computer it is not listed. A clean machine must find it on the saved disk, with what it says, and mark it as hidden.
-7. A copy that no one touched must have the kernel of the first save, byte for byte. Root in it must fail to load a module, start another kernel, or undo either lock. A program that its kernel was made to forget must be found in its bare memory, and no other. After a function of its kernel is hooked and the machine saved, the save must be found out, with the function named.
-8. Every machine, disk, network and save it made must be gone.
+7. A program with something to send tries to reach an address. The machine must be saved while it tries, with the program in the save and what it was to send in its memory. A save made after it has ended must not have it.
+8. A copy that no one touched must have the kernel of the first save, byte for byte. Root in it must fail to load a module, start another kernel, or undo either lock. A program that its kernel was made to forget must be found in its bare memory, and no other. After a function of its kernel is hooked and the machine saved, the save must be found out, with the function named.
+9. Every machine, disk, network and save it made must be gone.
 
-On our boxd machine, 1 January 2027: **33 of 33 passed**, with the guest service in use.
+On our boxd machine, 1 January 2027: **36 of 36 passed**, with the guest service in use.
 
 | Check | What we saw |
 | --- | --- |
@@ -30,16 +31,18 @@ On our boxd machine, 1 January 2027: **33 of 33 passed**, with the guest service
 | A copy on its own network, virtax alone | Timed out. No internet, no name lookups |
 | The same with the guard | Nothing got out, and all 9 tries were told |
 | Switching off during a save | The save was cut short and refused, and no half save was left. In a run before it, the save finished first and was whole |
-| 100 saves in a row | None refused. Median of the first ten 32 ms, of the last ten 43 ms, slowest 55 ms. The slowest in any of our runs was 168 ms |
+| 100 saves in a row | None refused. Median of the first ten 35 ms, of the last ten 34 ms, slowest 47 ms. The slowest in any of our runs was 168 ms |
 | Moments 1, 51 and 100, opened again | Each as it was |
-| A hidden file | Not listed on the attacker's computer. Found on the saved disk with its contents, and marked as hidden. The whole check took 9.9 s |
-| The kernel of a copy no one touched | The same as in the first save, 31 MB compared in 61 ms |
-| All the memory of that copy, read from the server | Shows the program its kernel tells of, and no other. 1,024 MiB in 1.8 s |
+| A hidden file | Not listed on the attacker's computer. Found on the saved disk with its contents, and marked as hidden. The whole check took 8.9 s |
+| A program that tries to get out | The machine stood still 10 ms after the guard told of it. The program was in the save, and what it was to send was in its memory |
+| A save made after that program had ended | Holds no such program |
+| The kernel of a copy no one touched | The same as in the first save, 31 MB compared in 74 ms |
+| All the memory of that copy, read from the server | Shows the program its kernel tells of, and no other. 1,024 MiB in 1.1 s |
 | A kernel made to forget a program | It no longer told of it, and its code was the same to the last byte |
 | That program, looked for in the bare memory | Found, with its command, and that its file was deleted |
 | Root tries a module, another kernel, and to undo either lock | All four refused |
 | One kernel function hooked on purpose | Found in the save, with its name: `vfs_read` |
-| Left behind | Nothing: 27 machines, 106 saves, 26 networks and 140 disks made and removed |
+| Left behind | Nothing: 30 machines, 109 saves, 29 networks and 146 disks made and removed |
 
 `npm test` runs the same checks against machines that are broken on purpose, to see them fail.
 
