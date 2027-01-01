@@ -77,6 +77,7 @@ flowchart LR
 | [`src/cluster.mjs`](../src/cluster.mjs) | All that is asked of virtax: fork, capture, separate networks, clean-up |
 | [`src/company.mjs`](../src/company.mjs), [`inside/company.py`](../inside/company.py) | The company of three, and the payments that show whether a save is whole |
 | [`src/receptionist.mjs`](../src/receptionist.mjs) | The SSH front door. It turns keystrokes into commands and saves after each |
+| [`src/line.mjs`](../src/line.mjs) | The line the attacker's cursor is on, as their own screen shows it. A command brought back with the up arrow, found with Ctrl-R or completed with Tab is never typed, so it is read from there |
 | [`guard/`](../guard) | The eBPF program and its loader |
 | [`src/web.mjs`](../src/web.mjs), [`web/`](../web) | The timeline, over one WebSocket |
 | [`src/whatif.mjs`](../src/whatif.mjs), [`inside/`](../inside) | The two copies, the pretend internet and the comparison |

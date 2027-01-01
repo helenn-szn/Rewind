@@ -1,6 +1,6 @@
 // The whole visit against the toolkit's pretend virtax: real SSH, real bash on this computer, no real machine.
 import test from "node:test"; import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process"; import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { createHash } from "node:crypto";
+import { spawn, spawnSync } from "node:child_process"; import { readdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { createHash } from "node:crypto";
 import ssh2 from "ssh2"; import { control } from "virtax/testing";
 import { Cluster, sleep } from "../src/cluster.mjs"; import { Record } from "../src/record.mjs"; import { openDoor, Typed } from "../src/receptionist.mjs";
 
@@ -9,7 +9,7 @@ process.env.VIRTAX_API = "api.virtax.example"; process.env.VIRTAX_API_KEY = "k";
 test("keystrokes become commands", () => {
   const t = new Typed(), b = (s) => new TextEncoder().encode(s);
   assert.deepEqual(t.take(b("ls -lx\x7fa\r")), ["ls -la"]);
-  assert.deepEqual(t.take(b("wrong\x03")), []); assert.deepEqual(t.take(b("\x1b[Aid\n\n")), ["id"]);
+  assert.deepEqual(t.take(b("wrong\x03")), []); assert.deepEqual(t.take(b("\x1b[Aid\n\n")), [{ typed: "id" }]); assert.deepEqual(t.take(b("\x1b[A\r")), [{ typed: "" }]); assert.deepEqual(t.take(b("ca\tx\rid\r")), [{ typed: "cax" }, "id"]); assert.deepEqual(t.take(b("\x04ab\x04\x03\r")), [{ end: true }]);
   const paste = b("\x1b[200~python3 /tmp/é.py\x1b[201~\r"); // however the bytes of a paste are cut up
   for (let i = 1; i < paste.length; i++) { const u = new Typed(); assert.deepEqual([...u.take(paste.slice(0, i)), ...u.take(paste.slice(i))], ["python3 /tmp/é.py"], `cut at ${i}`); }
   const one = new Typed(); assert.deepEqual([...paste].flatMap((x) => one.take(Uint8Array.of(x))), ["python3 /tmp/é.py"]);
@@ -36,6 +36,21 @@ test("two attackers, separate copies, a save per command, and a rewind", { timeo
   await door.close(); assert.deepEqual(await cluster.clean({ saves: true }), []);
   assert.equal((await cluster.client.machine.list()).length + (await cluster.client.point.list()).length + (await cluster.client.network.list()).length, 0);
   await cluster.close(); await pretend.close();
+});
+
+test("what was brought back, completed or edited is saved by its name, a slow command when it has ended, and the last one though they hang up", { timeout: 90000 }, async () => {
+  const pretend = await control({ exec: () => ({ output: "", code: 0 }) }), directory = mkdtempSync(join(tmpdir(), "rt-")), cluster = await Cluster.open(), record = new Record(directory), save = cluster.save.bind(cluster), had = [];
+  // A real bash on a real terminal. Each save notes which files there are.
+  cluster.shell = async () => { const p = spawn("script", ["-qfc", "stty cols 80 rows 24; exec bash --norc --noprofile -i", "/dev/null"], { cwd: directory, env: { PATH: process.env.PATH, TERM: "xterm", HISTFILE: "", PS1: "\\[\\e]0;x\\a\\]root@pay-prod-01:\\w# " } }); return { output: p.stdout, write: async (b) => void p.stdin.write(b), resize: async () => {}, close: async () => void p.kill("SIGKILL") }; };
+  cluster.save = async (...a) => { had.push(readdirSync(directory).filter((f) => f.startsWith("t-")).join()); return save(...a); };
+  const door = await openDoor({ cluster, record, directory, start: await cluster.start(), port: 0, say: process.env.V ? console.log : () => {} });
+  const visit = (keys) => new Promise((ok, no) => { const c = new ssh2.Client(); c.on("ready", () => c.shell({ cols: 80, rows: 24, term: "xterm" }, async (e, s) => { if (e) return no(e); s.on("data", () => {}); await sleep(900); for (const [k, wait = 500] of keys) { s.write(k); await sleep(wait); } c.end(); ok(); })).on("error", no).connect({ host: "127.0.0.1", port: door.port, username: "root", password: "admin" }); });
+  const long = `echo ${"abcdefghi ".repeat(12)}| wc -c > t-long`;
+  await visit([["touch t-one\r"], ["\x1b[A"], ["\r"], ["\x1b[A\x7f\x7f\x7ftwo\r"], ["\x12one"], ["\r"], ["rm t-o\t"], ["\r"], ["sleep 1; touch t-slow\r", 1500], [long], ["\x1b[D\x1b[D\x1b[D"], ["\r"], ["\x1b[A"], ["\r"], ["\x1b[A\x15\r"], ["\r"], ["echo last > t-last\r", 0]]);
+  for (let i = 0; i < 200 && !record.all().some((e) => e.kind === "left"); i++) await sleep(50);
+  const all = record.moments(1); assert.deepEqual(all.map((m) => m.why), ["logged in", "touch t-one", "touch t-one", "touch t-two", "touch t-one", "rm t-one", "sleep 1; touch t-slow", long, long, "echo last > t-last"]);
+  assert.deepEqual([had[3], had[5], had[6], had[9]], ["t-one,t-two", "t-two", "t-slow,t-two", "t-last,t-long,t-slow,t-two"]);
+  await door.close(); await cluster.clean({ saves: true }); await cluster.close(); await pretend.close();
 });
 
 test("a guest from the internet needs their own password, few get in, and the door shuts itself", { timeout: 30000 }, async () => {
