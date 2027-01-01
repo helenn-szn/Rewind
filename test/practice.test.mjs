@@ -326,3 +326,10 @@ test("only one command at a time works with the machines of a server, and the pl
   const busy = spawn(process.execPath, ["-e", `require("net").createServer().listen(${free}, "127.0.0.1", () => console.log("held"))`], { stdio: ["ignore", "pipe", "ignore"] }); await new Promise((r) => busy.stdout.once("data", r));
   try { const clean = run("clean"); assert.equal(clean.status, 1); assert.match(clean.stderr, /Another .\/rewind is at work/); assert.match(run("list").stdout, /Nothing saved yet/); } finally { busy.kill(); }
 });
+
+test("a server that lets no machine out is told what to do", async () => {
+  const { whyNot } = await import("../src/cluster.mjs");
+  const shut = whyNot({ err: "W: Failed to fetch http://deb.debian.org/debian/dists/trixie/InRelease\nW: Some index files failed to download.", out: "" });
+  assert.match(shut, /docs\/install\.md, step 4/);
+  assert.equal(whyNot({ err: "first\nno space left on device", out: "" }), "no space left on device");
+});

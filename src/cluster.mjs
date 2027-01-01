@@ -39,6 +39,14 @@ PS1='root@${HOSTNAME}:\\w# '
 export HISTFILE=/root/.bash_history TERM=xterm
 X`;
 
+/** Why a program could not be put on the machine, in words that help. The usual cause on a new server is Docker or a
+ *  firewall: they set Linux to pass on no traffic, and then no machine of virtax reaches the internet. */
+export function whyNot({ err, out }) {
+  const said = (err || out).trim(), last = said.split("\n").at(-1);
+  if (!/failed to (download|fetch)|could not (resolve|connect)|temporary failure resolving/i.test(said)) return last;
+  return `its machine could not download programs from the internet (${last})\nOn a server with Docker or a firewall, Linux has to be told to let virtax's machines out. docs/install.md, step 4, says how. The attackers' copies stay shut in.`;
+}
+
 export class Cluster {
   static async open() { return new Cluster(await connect()); }
   constructor(client) { this.client = client; this.guarded = process.env.REWIND_GUARD !== "off"; }
@@ -78,7 +86,7 @@ export class Cluster {
   async workshop(script) {
     const m = await this.#machine("golden", await this.client.image.oci(IMAGE), {}, { egress: true });
     try {
-      for (const s of [DRESS, script]) { const r = await this.run(m, ["sh", "-c", s], { timeout: 300 }); if (r.code !== 0) throw new Error(`the fake company could not be made: ${(r.err || r.out).trim().split("\n").at(-1)}`); }
+      for (const s of [DRESS, script]) { const r = await this.run(m, ["sh", "-c", s], { timeout: 300 }); if (r.code !== 0) throw new Error(`the fake company could not be made: ${whyNot(r)}`); }
       return await this.save(m, { role: "workshop", attacker: "none", moment: "workshop" });
     } finally { await this.remove(m); }
   }
