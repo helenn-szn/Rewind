@@ -22,7 +22,7 @@ So when the attack is over, you don't read about it in a log. **You open the hac
 | **549 ms** | **0** | **1** | **36 of 36** |
 | to bring three hacked computers back to life | programs that got out, in an attack over the internet | program hidden by the kernel itself, and found | checks passed on real machines |
 
-We played the whole attack **100 times** in a row, each in a new company: **99 held in every check, and one was cut short**. [What we think happened to it](docs/proof.md#a-hundred-times), and [the full log](docs/evidence/rounds-100.txt).
+We played the whole attack **200 times**, each in a new company: **199 held in every check, and one was cut short**. After we fixed what we think cut it short, 100 of 100 held. [What happened](docs/proof.md#two-hundred-times), and the full logs: [first 100](docs/evidence/rounds-100.txt), [second 100](docs/evidence/rounds-100-second.txt).
 
 **Judging this?** These three are the ones to look at:
 

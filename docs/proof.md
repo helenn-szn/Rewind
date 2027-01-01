@@ -63,21 +63,23 @@ Each attacker then takes three machines, so our server holds about nine at once.
 
 On 31 December the first making of the company, which is done once and then kept, failed two times out of three before it worked: the database never reached the backup. Rewind now writes the computers' address lists in one step, checks them, and tries again. `./rewind company new 5` makes a company from nothing five times and counts what does not work at the first try: on 1 January 2027 **all 5 worked at the first try**, in 12 s each ([log](evidence/company-new.txt)).
 
-## A hundred times
+## Two hundred times
 
-`./rewind rounds 100` plays the whole attack of our demo again and again, on 1 January 2027, each time in a company of its own. Each round hides a word of its own in the payments, so nothing left from another round can pass for it.
+`./rewind rounds 100` plays the whole attack of our demo again and again, each time in a company of its own. We ran it twice on 1 January 2027, and changed one thing in between. Each round hides a word of its own in the payments, so nothing left from another round can pass for it.
 
-| Asked in every round | |
-| --- | --- |
-| Nothing got out | 99 of 100 |
-| The company was saved while the program still tried | 99 of 100 |
-| The stolen payments were found in memory, in a program whose file was deleted | 99 of 100 |
-| The deleted payments were back, in a company whose payments go on | 99 of 100 |
-| Nothing was left behind | 100 of 100 |
+| Asked in every round | First run | Second run |
+| --- | --- | --- |
+| Nothing got out | 99 of 100 | 100 of 100 |
+| The company was saved while the program still tried | 99 of 100 | 100 of 100 |
+| The stolen payments were found in memory, in a program whose file was deleted | 99 of 100 | 100 of 100 |
+| The deleted payments were back, in a company whose payments go on | 99 of 100 | 100 of 100 |
+| Nothing was left behind | 100 of 100 | 100 of 100 |
+| From the guard's word until all three stood still: middle, slowest | 14 ms, 24 ms | 13 ms, 23 ms |
+| A whole company back: middle, slowest | 589 ms, 669 ms | 611 ms, 679 ms |
 
-All three computers stood still 14 ms after the guard told of a try to get out (the middle of the 99 rounds that passed; the slowest took 24 ms). A whole company was back in 589 ms, the slowest in 669 ms. It took 32 minutes.
+Each run took 32 minutes. The times of the first run are those of its 99 rounds that passed.
 
-**The one that did not pass is round 37.** It was cut short after 5 s: one of its computers had been stopped and removed while the round was at work with it, so the first four questions were never answered in it. We have not proved by what. The likely cause is our own: starting or stopping the trap in another window cleared away every machine of Rewind on the server, and did not ask whether another command was using them. Since then only one such command runs at a time, and a round that is cut short tells how each of its computers ended. [The log](evidence/rounds-100.txt) is as it was printed.
+**The one that did not pass is round 37 of the first run.** It was cut short after 5 s: one of its computers had been stopped and removed while the round was at work with it, so the first four questions were never answered in it. We have not proved by what. The likely cause is our own: starting or stopping the trap in another window cleared away every machine of Rewind on the server, and did not ask whether another command was using them. So we made that impossible: only one such command runs at a time now, and a round that is cut short tells how each of its computers ended. Then we ran the second hundred, and all of it held. That fits the cause, and does not prove it. Both logs are as they were printed: [the first](evidence/rounds-100.txt), [the second](evidence/rounds-100-second.txt).
 
 ## Attacked over the internet
 
