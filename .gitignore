@@ -12,3 +12,4 @@ direct.mjs
 test/server/guard
 test/server/result.*
 replay/first
+replay/second
