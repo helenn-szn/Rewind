@@ -13,7 +13,7 @@ So when the attack is over, you don't read about it in a log. **You open the hac
   <b><a href="https://youtu.be/hOi9WXVTZNY">Watch the attack, and how we go back to it</a></b> (2 min 36 s)
 </p>
 
-[What we saw](#what-we-saw) · [How it works](#how-it-works) · [What was hard](#what-was-hard) · [Run it](#run-it) · [Proof](docs/proof.md) · [Raw logs](docs/evidence/)
+[What we saw](#what-we-saw) · [What it does with virtax](#what-it-does-with-virtax) · [How it works](#how-it-works) · [What was hard](#what-was-hard) · [Run it](#run-it) · [Proof](docs/proof.md) · [Raw logs](docs/evidence/)
 
 ## What we saw
 
@@ -30,6 +30,18 @@ We played the whole attack **100 times** in a row, each in a new company, and **
 2. **[Three computers saved at one instant,](#three-computers-at-one-instant)** while payments run between them. All 5 copies went on without losing one. Saved one after another, they did not.
 3. **[A program that the kernel itself denies.](#a-hacked-computer-can-lie)** We made the kernel of a computer forget a program that runs on. Rewind read all of its memory from the server, asked the computer nothing, and found it.
 4. **[An attack played again with one step left out,](#which-step)** to find the steps that the theft needed. Each replay is a live company of its own.
+
+## What it does with virtax
+
+| | |
+| --- | --- |
+| **Forks of running machines** | Each attacker gets copies of three computers that are already at work. One is ready in about a tenth of a second |
+| **Saves of memory and disk** | After every command, and at every try to get out, three machines are captured [at one instant](#three-computers-at-one-instant) |
+| **Many copies of one moment** | One question is run in [every moment](#ask-every-moment), and a whole attack is played again [with one step left out](#which-step), up to four companies at a time |
+| **Networks** | Each company has one of its own, with no way out. Our eBPF guard sits [in front of virtax's own program](#the-guard-has-to-come-first) |
+| **The memory virtax holds** | It is read on the server, past the machine's kernel, to find [a program that the kernel denies](#a-hacked-computer-can-lie) |
+| **Disks of a save** | One is copied and given to a clean machine, which finds [the files an attacker hid](#check-the-disk) |
+| **Guest services** | Our memory and disk tools [can run as one](#a-tool-that-leaves-no-trace), so nothing is written to the attacker's disk |
 
 ## How it works
 
