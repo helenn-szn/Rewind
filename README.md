@@ -140,6 +140,7 @@ The first start prepares the computers, which takes a few minutes. Then it print
 | `./rewind prove` | Prove that copies are the same, separate, shut in, cannot hide from us, and leave nothing behind |
 | `./rewind company` | Prove that three computers can be saved at one instant and go on together |
 | `./rewind rounds 100` | Play the whole attack of our demo 100 times, each in a company of its own, and write down every round, the ones that fail too |
+| `./rewind causes` | Ten attacks with a known answer, each played again with one step left out: is the right step found? |
 | `./rewind company new 5` | Make the company from nothing, five times |
 | `./rewind service` | Make the memory and disk tools a guest service of virtax. `service remove` takes it back |
 | `./rewind bench 20` | Measure it with 20 guarded copies at once |

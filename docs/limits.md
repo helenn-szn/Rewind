@@ -13,4 +13,5 @@
 - The pretend internet answers common TCP ports and DNS. It can name the site a TLS connection asks for, but cannot read it.
 - It goes back to saved moments, after each command and at each try to get out, not to any instant between them. Replaying a machine exactly needs a processor counter that counts a guest's branches without error. We measured the three that fit: on our server, itself a virtual machine, none does. The closest gave 10,006,321 to 10,009,891 where 10,000,000 was right. [The test](https://github.com/helenn-szn/Rewind/blob/replay/replay/first.c)
 - A command is saved when its prompt is back. One that runs for longer than 15 s is saved as it runs, and again when it ends. Several commands pasted at once run one after another without waiting for us, so their saves may show what the later ones did too.
+- *Which step?* plays typed commands again, not keys pressed inside a program, and without the attacker's pauses. An attack that does not end the same way when played in full is not judged. Where there were two ways to the same end, no single step is needed, and it says so.
 - Tested with virtax 0.1.25.

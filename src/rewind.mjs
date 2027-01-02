@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// rewind up [company] [guest] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company [new [times]] | rounds [times] | fresh | service [remove] | clean [--saves]
+// rewind up [company] [guest] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company [new [times]] | rounds [times] | causes | fresh | service [remove] | clean [--saves]
 import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { hostname, release } from "node:os";
@@ -12,6 +12,7 @@ import { prove } from "./prove.mjs";
 import { Company, builds, tryCompany } from "./company.mjs";
 import { rounds } from "./rounds.mjs";
 import { alone } from "./alone.mjs";
+import { tryKnown } from "./without.mjs";
 const directory = process.env.REWIND_DATA ?? "data", [what, ...rest] = process.argv.slice(2);
 const record = new Record(directory);
 
@@ -108,6 +109,8 @@ async function again(asked) {
   try { ({ bad } = await rounds({ cluster, directory, times: Math.min(500, Math.max(1, Number(asked) || 10)) })); } finally { await cluster.close(); }
   process.exit(bad ? 1 : 0);
 }
-const commands = { up, company, rounds: () => again(rest[0]), prove: () => proof(rest[0]), bench: () => bench(rest[0]), list, open: () => open(...rest), fresh, service, clean };
-if (!commands[what]) { console.log("usage: ./rewind up [company] [guest] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company [new [times]] | rounds [times] | fresh | service [remove] | clean [--saves]"); process.exit(2); }
+/** Ten attacks with a known answer, each played again with one step left out. */
+async function causes() { const cluster = await Cluster.open(); let bad = 1; try { ({ bad } = await tryKnown({ cluster })); } finally { await cluster.clean(); await cluster.close(); } process.exit(bad ? 1 : 0); }
+const commands = { up, causes, company, rounds: () => again(rest[0]), prove: () => proof(rest[0]), bench: () => bench(rest[0]), list, open: () => open(...rest), fresh, service, clean };
+if (!commands[what]) { console.log("usage: ./rewind up [company] [guest] | prove [saves] | bench [copies] | list | open <attacker> <moment> [computer] | company [new [times]] | rounds [times] | causes | fresh | service [remove] | clean [--saves]"); process.exit(2); }
 try { if (!["list", "open"].includes(what)) await alone(); await commands[what](); } catch (e) { console.error(e.message, e.failure ? JSON.stringify(e.failure) : ""); process.exit(1); }

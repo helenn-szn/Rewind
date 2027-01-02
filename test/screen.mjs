@@ -37,5 +37,7 @@ if (process.argv[2] !== "empty") {
   const visit = (words, stay) => new Promise((ok) => { const c = new ssh2.Client(); c.on("ready", () => c.shell(async (_e, s) => { s.on("data", () => {}); await sleep(900); for (const w of words) { if (w.tried) { record.add({ kind: "tried", attacker: w.on, ...w.tried }); continue; } s.write(w + "\r"); await sleep(700); } if (!stay) c.end(); ok(); })).connect({ host: "127.0.0.1", port: door.port, username: "root", password: "admin" }); });
   await visit(["echo id,name,balance > customers.csv", "cat customers.csv", "ssh pay-db-01", "echo stolen > loot.txt", { on: 1, tried: { protocol: "udp", to: "10.64.0.1", port: 53, name: "evil.example" } }, { on: 1, tried: { protocol: "tcp", to: "203.0.113.9", port: 443, name: "" } }, "rm loot.txt", "ls loot.txt", "echo '<img src=x onerror=alert(1)>'"]);
   await visit(["whoami", "uname -a"], true);
+  // "Which step?" needs real copies to play in: here it is an answer of the kind a server gives.
+  record.add({ kind: "without", attacker: 1, ...(whole ? { computer: "db" } : {}), question: "test -e /root/loot.txt", reached: ["db"], plays: 11, ms: 94000, steps: [["cat customers.csv", false], ["ssh pay-db-01", true, ["db"]], ["echo stolen > loot.txt", true], ["ls loot.txt", false], ["echo '<img src=x onerror=alert(1)>'", null]].map(([command, needed, lost]) => ({ command, needed, ...(lost && whole ? { lost } : {}) })) });
 }
 console.log("SHOWN");

@@ -13,12 +13,13 @@ import { whatIf } from "./whatif.mjs";
 import { checkDisk } from "./disk.mjs";
 import { searchMemory } from "./memory.mjs";
 import { askEvery } from "./every.mjs";
+import { whichStep } from "./without.mjs";
 import { Company } from "./company.mjs";
 
 const read = (p, as) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), as), M = "node_modules/";
 const MOST_OPEN = 6;
 const shown = ({ data, password, machine, point, points, hosts, began, ...e }) => (points ? { ...e, computers: Object.keys(points) } : e);
-const wanted = (e) => ["arrived", "command", "saved", "not-saved", "tried", "moved", "left", "what-if", "disk", "memory", "asked"].includes(e.kind);
+const wanted = (e) => ["arrived", "command", "saved", "not-saved", "tried", "moved", "left", "what-if", "disk", "memory", "asked", "without"].includes(e.kind);
 
 function page(nonce) {
   const style = read(`${M}@xterm/xterm/css/xterm.css`, "utf8") + read("web/style.css", "utf8").replace(/url\(\/(sans|mono)\.woff2\)/g, (_, f) => `url(data:font/woff2;base64,${read(`web/fonts/${f}.woff2`, "base64")})`);
@@ -90,6 +91,12 @@ export async function openScreen({ cluster, record, port = 7700, say = console.l
       asking = true; say(`asking every moment of attacker ${attacker}: ${command}`);
       try { const r = await askEvery({ cluster, record, attacker, command, computer }); say(`${r.asked} moments answered in ${(r.ms / 1000).toFixed(1)} s`); return shown(r); }
       catch (e) { say(`the moments were not asked: ${e.message}`); throw e; } finally { asking = false; }
+    }
+    if (ask === "without") {
+      if (asking) throw new Error("Another check is running. Wait for it to end.");
+      asking = true; say(`which step caused this? attacker ${attacker}: ${command}`);
+      try { const r = await whichStep({ cluster, record, attacker, command, computer, say }); say(`${r.plays} replays in ${(r.ms / 1000).toFixed(0)} s`); return shown(r); }
+      catch (e) { say(`no step was judged: ${e.message}`); throw e; } finally { asking = false; }
     }
     if (ask !== "what-if") throw new Error("That is not a question.");
     if (asking) throw new Error("Another check is running. Wait for it to end.");

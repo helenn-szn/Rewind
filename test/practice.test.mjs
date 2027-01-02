@@ -333,3 +333,23 @@ test("a server that lets no machine out is told what to do", async () => {
   assert.match(shut, /docs\/install\.md, step 4/);
   assert.equal(whyNot({ err: "first\nno space left on device", out: "" }), "no space left on device");
 });
+
+test("the step an attack could not do without is found, and one wrong replay is not taken for it", { timeout: 60000 }, async () => {
+  const { steps, causes, fits, whichStep, types } = await import("../src/without.mjs");
+  assert.deepEqual(steps(["id", "cat > a <<'X'", "one", "X", "ls", "exit"]), [["id"], ["cat > a <<'X'", "one", "X"], ["ls"]]); assert.equal(fits(32 * 2 ** 30), 4); assert.equal(fits(15 * 2 ** 30), 2);
+  const pretend = await control({ exec: () => ({ output: "", code: 0 }) }), cluster = await Cluster.open(), { client } = cluster, one = await cluster.start(), at = new Map(), dir = (m) => { if (!at.has(m.id)) at.set(m.id, mkdtempSync(join(tmpdir(), "rw-"))); return at.get(m.id); };
+  let most = 0, open = 0; const copy = cluster.copy.bind(cluster), remove = cluster.remove.bind(cluster); cluster.copy = async (...a) => { most = Math.max(most, ++open); return copy(...a); }; cluster.remove = async (...a) => { open--; return remove(...a); };
+  cluster.shell = async (m) => { const p = spawn("bash", ["--norc", "-i"], { cwd: dir(m), env: { ...process.env, PS1: "x# " }, stdio: ["pipe", "pipe", "pipe"] }), out = (async function* () { const q = []; let wake, done; for (const s of [p.stdout, p.stderr]) s.on("data", (b) => { q.push(b); wake?.(); }); p.on("close", () => { done = true; wake?.(); }); while (!done || q.length) { if (q.length) yield q.shift(); else await new Promise((r) => (wake = r)); } })(); return { output: out, write: async (b) => void p.stdin.write(Buffer.from(b).toString().replace(/\r/g, "\n")), close: async () => void p.kill("SIGKILL") }; };
+  let slip = 0; cluster.run = async (m, c) => { const r = spawnSync("bash", ["-c", c.at(-1)], { cwd: dir(m), encoding: "utf8" }); if (slip && !r.status) { slip--; return { code: 1, out: "", err: "" }; } return { code: r.status, out: r.stdout, err: r.stderr }; };
+  const how = { cluster, starts: { one }, settle: 10, atOnce: 2, typing: { pace: 5 } }, commands = ["echo tok > a", "ls", "cat > s <<'X'", "cp a b", "X", "sh s", "exit"];
+  const r = await causes({ ...how, commands, question: "grep -q tok b" }); assert.deepEqual(r.steps.map((s) => s.needed), [true, false, true, true]); assert.equal(r.plays, 2 + 4 + 3); assert.ok(most <= 2, `${most}`);
+  await assert.rejects(causes({ ...how, commands, question: "true" }), /before the attacker/); await assert.rejects(causes({ ...how, commands, question: "test -e never" }), /did not end the same way/); await assert.rejects(causes({ ...how, commands: ["exit"], question: "false" }), /no commands/); await assert.rejects(causes({ ...how, commands, question: "no-such-tool" }), /could not be answered/);
+  // One replay goes wrong by itself: asked again, it happens, and the step is not blamed.
+  const run = cluster.run; let yes = 0; cluster.run = async (m, c) => { const x = await run(m, c); return !x.code && ++yes === 2 ? { code: 1, out: "", err: "" } : x; };
+  const q = await causes({ ...how, atOnce: 1, commands: ["ls", "echo tok > b"], question: "grep -q tok b" }); assert.deepEqual(q.steps.map((s) => s.needed), [null, true]); cluster.run = run;
+  const sh = await cluster.shell({ id: "slow" }); assert.equal(await types(sh, [["exec 2>&1; sleep 30"]], { longest: 200, pace: 1 }), 1);
+  const record = new Record(mkdtempSync(join(tmpdir(), "rt-"))); record.add({ kind: "arrived", attacker: 1, from: "x", began: { one: one.id } }); for (const command of commands) record.add({ kind: "command", attacker: 1, command });
+  await assert.rejects(whichStep({ ...how, record, attacker: 1, command: "grep -q tok b" }), /still inside/); record.add({ kind: "left", attacker: 1 });
+  const e = await whichStep({ ...how, record, attacker: 1, command: "grep -q tok b" }); assert.equal(e.kind, "without"); const { report } = await import("../src/report.mjs"); assert.match(report(record, 1), /Which step caused this/);
+  assert.equal((await client.machine.list()).length + (await client.network.list()).length, 0); for (const d of at.values()) rmSync(d, { recursive: true, force: true }); await cluster.close(); await pretend.close();
+});

@@ -84,6 +84,7 @@ flowchart LR
 | [`src/web.mjs`](../src/web.mjs), [`web/`](../web) | The timeline, over one WebSocket |
 | [`src/whatif.mjs`](../src/whatif.mjs), [`inside/`](../inside) | The two copies, the pretend internet and the comparison |
 | [`src/every.mjs`](../src/every.mjs) | Asking every moment |
+| [`src/without.mjs`](../src/without.mjs) | *Which step?* It plays the typed commands again from the first save, in up to four companies at once, each time with one step left out. A step is called needed only if what you asked about fails to happen twice without it. The full attack is played before and after, and has to end the same way both times |
 | [`src/disk.mjs`](../src/disk.mjs), [`inside/disk.py`](../inside/disk.py) | Reading a saved disk from outside |
 | [`src/memory.mjs`](../src/memory.mjs), [`inside/memory.c`](../inside/memory.c) | Searching the memory of a moment |
 | [`src/kernel.mjs`](../src/kernel.mjs), [`guard/outside.c`](../guard/outside.c) | Comparing a kernel from outside |
