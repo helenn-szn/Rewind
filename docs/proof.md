@@ -93,7 +93,7 @@ On 2 January 2027 all ten were judged right, 39 of 39 steps, in 76 replays. [The
 
 Then we asked it about an attack by one of us, the one in the video: which steps were needed to delete the payments? 2 of 9, `ssh pay-db-01` and `rm /srv/database/payments.csv`, in 13 replays and 112 s.
 
-With this added, `prove` passed 36 of 36 again, `company` passed whole, and the whole attack held in 5 rounds of 5.
+With this added, on the same morning, [`prove`](evidence/prove-2-january.txt) passed 36 of 36 again, [`company`](evidence/company-2-january.txt) passed 10 of 10, and [the whole attack](evidence/rounds-5-2-january.txt) held in 5 rounds of 5.
 
 ## Attacked over the internet
 

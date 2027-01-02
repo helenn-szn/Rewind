@@ -1,0 +1,17 @@
+The whole attack, 5 times, each in a company of its own. 2027-01-02 06:55 UTC
+PASS  1  24 s, stood still 15 ms after the guard told, back in 627 ms
+PASS  2  20 s, stood still 17 ms after the guard told, back in 748 ms
+PASS  3  20 s, stood still 17 ms after the guard told, back in 600 ms
+PASS  4  20 s, stood still 17 ms after the guard told, back in 650 ms
+PASS  5  20 s, stood still 18 ms after the guard told, back in 685 ms
+
+5 of 5  nothing got out
+5 of 5  saved while the program still tried
+5 of 5  the stolen payments found in memory
+5 of 5  the deleted payments back, in a company that goes on
+5 of 5  nothing left behind
+from the guard's word until all three stood still: middle 17 ms, slowest 18 ms
+held still for a save: middle 91 ms, slowest 100 ms
+a whole company back: middle 650 ms, slowest 748 ms
+
+5 of 5 rounds passed whole, in 2 minutes. Kept in data/rounds.txt
