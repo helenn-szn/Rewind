@@ -154,14 +154,20 @@ async function askAll() {
   polling = false; if (!every || live || chosen !== at[0] || computer !== at[1]) return draw();
   if (said) { poll = attackers.get(chosen).polls.find((x) => x.at === said.at) ?? said; draw(); firstChange(); } else { answers(); note(`Could not ask: ${bad}`, true); }
 }
+/** What the replays show as a whole. "More than one way" is said only if every step was tried, and it happened without each. */
+function verdict(steps) {
+  const must = steps.filter((s) => s.needed === true).length;
+  if (must) return `${count(must, "step")} of ${steps.length} ${must === 1 ? "was" : "were"} needed`;
+  return steps.every((s) => s.needed === false) ? "No single step was needed: there was more than one way" : "No step could be shown to be needed; some could not be judged";
+}
 let trying = false;
 /** Each step of the attack, and whether it still happens when that step is left out. */
 function needed() {
   const a = attackers.get(chosen), d = a.whys.findLast((e) => (e.computer ?? "web") === computer); $("run").disabled = trying; $("run").textContent = trying ? "Replaying…" : "Find the step";
   if (trying) { $("both").replaceChildren(); return note("Playing the attack again in copies, with one step left out each time. This takes some minutes."); }
   if (!d) { $("both").replaceChildren(); return note(computer === "db" ? "Try: test ! -e /srv/database/payments.csv" : "Try: test -e /tmp/stolen.csv"); }
-  const must = d.steps.filter((s) => s.needed), told = (s) => s.failed ? `Could not be tried: ${s.failed}` : s.needed === null ? "Not the same twice, so not judged" : s.needed ? `Without this, it does not happen${s.lost ? `, and ${s.lost.map((c) => called[c]).join(" and ")} ${s.lost.length > 1 ? "are" : "is"} never reached` : ""}` : "It happens all the same";
-  $("both").replaceChildren(el("section", {}, el("h3", { textContent: must.length ? `${count(must.length, "step")} of ${d.steps.length} ${must.length === 1 ? "was" : "were"} needed` : "No single step was needed: there was more than one way" }), el("p", { className: "core", textContent: `Asked: ${d.question}` }),
+  const told = (s) => s.failed ? `Could not be tried: ${s.failed}` : s.needed === null ? "Not the same twice, so not judged" : s.needed ? `Without this, it does not happen${s.lost ? `, and ${s.lost.map((c) => called[c]).join(" and ")} ${s.lost.length > 1 ? "are" : "is"} never reached` : ""}` : "It happens all the same";
+  $("both").replaceChildren(el("section", {}, el("h3", { textContent: verdict(d.steps) }), el("p", { className: "core", textContent: `Asked: ${d.question}` }),
     ...d.steps.map((s) => el("div", { className: s.needed ? "run new" : "run" }, el("h4", { textContent: told(s) }), el("pre", { textContent: s.command })))));
   note(`${count(d.plays, "replay")} of the attack, each in a fresh copy, in ${(d.ms / 1000).toFixed(0)} s. Only typed commands are played again, and nothing gets out of the copies.`);
 }

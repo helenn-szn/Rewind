@@ -353,3 +353,13 @@ test("the step an attack could not do without is found, and one wrong replay is 
   const e = await whichStep({ ...how, record, attacker: 1, command: "grep -q tok b" }); assert.equal(e.kind, "without"); const { report } = await import("../src/report.mjs"); assert.match(report(record, 1), /Which step caused this/);
   assert.equal((await client.machine.list()).length + (await client.network.list()).length, 0); for (const d of at.values()) rmSync(d, { recursive: true, force: true }); await cluster.close(); await pretend.close();
 });
+
+test("the screen says there was more than one way only if every step was judged", () => {
+  const code = readFileSync(new URL("../web/app.js", import.meta.url), "utf8"), take = (from) => code.slice(code.indexOf(from)).split(/\n(?=\S)/)[0] + "\n}";
+  const count = code.match(/^const count = .*$/m)[0], verdict = new Function(`${count}\n${take("function verdict(")}\nreturn verdict;`)();
+  const no = { needed: false }, yes = { needed: true }, unsure = { needed: null }, failed = { failed: "no room" };
+  assert.match(verdict([no, no]), /more than one way/);
+  for (const steps of [[no, failed], [no, unsure], [failed, failed], [unsure]]) assert.equal(verdict(steps), "No step could be shown to be needed; some could not be judged");
+  assert.equal(verdict([no, yes, failed]), "1 step of 3 was needed"); assert.equal(verdict([yes, yes, no]), "2 steps of 3 were needed");
+  assert.match(code, /textContent: verdict\(d\.steps\)/); // and it is what the screen shows
+});
