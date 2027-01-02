@@ -24,11 +24,12 @@ So when the attack is over, you don't read about it in a log. **You open the hac
 
 We played the whole attack **100 times** in a row, each in a new company, and **all 100 held in every check**. In the hundred before that, 99 held and round 37 was cut short, most likely by our own second window, so now only one such command can run at a time. [What happened](docs/proof.md#a-hundred-times), and both full logs: [the first](docs/evidence/rounds-100-first.txt), [the second](docs/evidence/rounds-100.txt).
 
-**Judging this?** These three are the ones to look at:
+**Judging this?** These four are the ones to look at:
 
 1. **[An attack over the internet.](docs/proof.md#attacked-over-the-internet)** One of us played the attacker, from his own laptop. All 12 moments were saved. His program tried twice to get out, and was stopped both times. The payments he deleted were back in a live copy of the company.
 2. **[Three computers saved at one instant,](#three-computers-at-one-instant)** while payments run between them. All 5 copies went on without losing one. Saved one after another, they did not.
 3. **[A program that the kernel itself denies.](#a-hacked-computer-can-lie)** We made the kernel of a computer forget a program that runs on. Rewind read all of its memory from the server, asked the computer nothing, and found it.
+4. **[An attack played again with one step left out,](#which-step)** to find the steps that the theft needed. Each replay is a live company of its own.
 
 ## How it works
 
@@ -69,6 +70,14 @@ Some things are on no disk at all. A program can start, delete its file and run 
 One moment is opened twice, and the same command runs in both: once with no internet, and once with a pretend one that answers every address from inside the copy. Our demo program says `Already up to date.` when it is alone. Give it an internet to talk to, and it sends out the customer list.
 
 ![The same program run in two copies of one moment. With no internet it says it is up to date. With a pretend internet it sends the customer list out](docs/what-if.png)
+
+### Which step?
+
+An attack has many steps. Which ones did the theft need? Rewind plays the whole attack again from the first save, in fresh copies of the company, each time with one step left out. Where the theft no longer happens, that step was needed. For a deleted payments file, 2 of 9 steps were: going into the database, and the delete itself. That took 13 replays of three computers, in 112 s.
+
+We tried it on ten attacks whose answer we knew, because we wrote them. [All ten were judged right](docs/proof.md#which-step), also the one with two ways to the same end, where no single step is needed.
+
+![One step left out at a time. Without going from the website to the database, the payments are not deleted and the database is never reached](docs/which-step.png)
 
 ## What was hard
 

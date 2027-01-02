@@ -120,7 +120,7 @@ async function preview() {
   $("ask").hidden = !asking && !every && !memory && !why; $("both").hidden = !asking && !looking && !every && !memory && !why; $("both").classList.toggle("one", Boolean(looking || every || memory || why)); $("glass").hidden = Boolean(asking || looking || every || memory || why);
   $("question").textContent = why ? `What did the attack do${all ? ` on ${called[computer]}` : ""}? Give a command that succeeds only if it happened.` : memory ? "Which program holds these words in its memory? Even one that is no longer on the disk." : every ? "One command for every saved moment at once. Where the answer changes is where it happened." : "Run this in two copies of this moment: one with no internet, one with a pretend internet.";
   if (every) { clear(); previewed = undefined; $("mode").textContent = `Ask all ${count(attackers.get(chosen).moments.length, "moment")}${on}`; $("after").textContent = ""; return answers(); }
-  if (why) { clear(); previewed = undefined; $("mode").textContent = all ? `Which step caused this, on ${called[computer]}?` : "Which step caused this?"; $("after").textContent = ""; return needed(); }
+  if (why) { clear(); previewed = undefined; $("mode").textContent = "One step left out at a time"; $("after").textContent = ""; return needed(); }
   const key = m && `${chosen}/${moment}/${looking || asking || memory ? computer : ""}${looking ? "disk" : memory ? "memory" : asking ? "if" : "screen"}`; if (key && previewed === key && !asking && !looking && !memory) return; previewed = key;
   // Whatever was on the glass belongs to another moment: it goes before anything else happens.
   clear();

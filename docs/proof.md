@@ -81,6 +81,20 @@ It took 32 minutes. [The log](evidence/rounds-100.txt) is as it was printed.
 
 **This was the second hundred. In the first, earlier that evening, 99 of 100 held.** Round 37 was cut short after 5 s: one of its computers had been stopped and removed while the round was at work with it, so four of the five questions were never answered in it. We have not proved by what. The likely cause is our own: starting or stopping the trap in another window cleared away every machine of Rewind on the server, and did not ask whether another command was using them. Only one such command can run at a time now, and a round that is cut short tells how each of its computers ended. Then we ran the hundred above. That it held fits the cause, and does not prove it. [The first log](evidence/rounds-100-first.txt) is as it was printed too.
 
+## Which step
+
+`./rewind causes` takes ten small attacks on the made-up company. We wrote them, so we know which steps each of them needs. They hold steps that only look around, one that is undone later, a script that is written first and run later, a way through two computers, and two ways to the same end.
+
+On 2 January 2027 all ten were judged right, 39 of 39 steps, in 76 replays. [The log](evidence/causes.txt).
+
+- **The full attack is played first and last.** If what you ask about does not happen both times, no step is judged.
+- **The answer has to be no before the attack begins.** Otherwise the question says nothing about the attack.
+- **A step is called needed only if it fails to happen twice without it.** If the two replays differ, the screen says so and judges nothing.
+
+Then we asked it about an attack by one of us, the one in the video: which steps were needed to delete the payments? 2 of 9, `ssh pay-db-01` and `rm /srv/database/payments.csv`, in 13 replays and 112 s.
+
+With this added, `prove` passed 36 of 36 again, `company` passed whole, and the whole attack held in 5 rounds of 5.
+
 ## Attacked over the internet
 
 On 31 December 2026 one of us attacked it from his own laptop, over the internet, with `./rewind up company guest` and a raw port of boxd in front of it. Twelve moments of the whole company were saved in eight minutes. His program's two tries to get out were stopped, though he himself was connected from outside all along. Afterwards, all 12 moments were asked in 2.8 s when the payments disappeared, the company was live again in 549 ms with the payments back, the file he hid was found on the saved disk in 7.9 s, and the program that had deleted its own file was found in memory in 0.7 s.
